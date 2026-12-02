@@ -726,10 +726,17 @@ async def websocket_audio_endpoint(websocket: WebSocket):
             temperature=0.8,
             response_modalities=["AUDIO"],
             input_audio_transcription=types.AudioTranscriptionConfig(),
+            realtime_input_config=types.RealtimeInputConfig(
+                automatic_activity_detection=types.AutomaticActivityDetection(
+                    end_of_speech_sensitivity=types.EndSensitivity.END_SENSITIVITY_LOW,
+                    silence_duration_ms=1400,
+                ),
+                activity_handling=types.ActivityHandling.START_OF_ACTIVITY_INTERRUPTS,
+            ),
             speech_config=types.SpeechConfig(
                 voice_config=types.VoiceConfig(
                     prebuilt_voice_config=types.PrebuiltVoiceConfig(
-                        voice_name="Kore"
+                        voice_name=os.getenv("SOFIA_VOICE_NAME", "Kore").strip() or "Kore"  # Opções calorosas: Kore, Aoede, Leda, Zephyr
                     )
                 )
             ),
