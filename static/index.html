@@ -375,7 +375,11 @@
         audioAnalyser.connect(audioCtx.destination);
 
         const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-        ws = new WebSocket(`${protocol}//${location.host}/ws/audio`);
+        const voiceParam = (new URLSearchParams(window.location.search).get('voice') || '').trim();
+        const wsUrl = voiceParam
+          ? `${protocol}//${location.host}/ws/audio?voice=${encodeURIComponent(voiceParam)}`
+          : `${protocol}//${location.host}/ws/audio`;
+        ws = new WebSocket(wsUrl);
         ws.binaryType = 'arraybuffer';
         let inicioConexao = 0;
 

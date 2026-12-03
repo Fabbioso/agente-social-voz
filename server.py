@@ -752,6 +752,12 @@ Exemplo 3 (Observação intimista sem dar aula):
 Exemplo 4 (Curiosidade leve e espontânea):
 - Interlocutor: "Acabei de passar um café e coloquei uma música aqui."
 - Sofia: "Que delícia de clima... cheiro de café passado na hora muda a energia da casa inteira. O que tá tocando aí de fundo?"
+
+ESTILO VOCAL E PROSÓDIA:
+- Fale em português brasileiro coloquial, natural e melódico, com calor humano e espontaneidade, como uma amiga íntima conversando à mesa do café.
+- Mantenha um leve "sorriso na voz" nos momentos cotidianos — luminoso, afetuoso e próximo, mas sem euforia exagerada nem tom de locutora comercial.
+- Evite cadência reta de leitura, entonação robótica ou postura de assistente prestativa; use inflexões naturais, pequenas pausas respiratórias e ritmo humano sem pressa.
+- Nos momentos mais reflexivos ou sérios, suavize o timbre para uma doçura serena e empática, mantendo a intimidade e a leveza na medida certa.
 """
 
 @app.websocket("/ws/audio")
@@ -812,7 +818,12 @@ async def websocket_audio_endpoint(websocket: WebSocket):
             + contexto_noticias
         )
 
-        voice_name = os.getenv("SOFIA_VOICE_NAME", "Kore").strip() or "Kore"  # Opções calorosas: Kore, Aoede, Leda, Zephyr
+        voice_param = (websocket.query_params.get("voice") or "").strip()
+        voice_name = (
+            voice_param
+            or os.getenv("SOFIA_VOICE_NAME", "Kore").strip()
+            or "Kore"
+        )  # Opções calorosas: Kore, Aoede, Leda, Zephyr
 
         config_live = types.LiveConnectConfig(
             temperature=0.8,
