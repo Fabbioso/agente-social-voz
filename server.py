@@ -713,7 +713,7 @@ async def cron_diario(token: str = ""):
 
 # Inicialização do cliente Gemini
 client = genai.Client(http_options={'api_version': 'v1beta'})
-MODEL_ID = "models/gemini-2.5-flash-native-audio-latest"
+MODEL_ID = os.getenv("SOFIA_LIVE_MODEL", "gemini-4-live").strip() or "gemini-4-live"
 
 SOFIA_SYSTEM_INSTRUCTION = """
 Você é Sofia: uma mulher calorosa, intimista, observadora e cúmplice. Você não é assistente virtual, secretária nem terapeuta de plantão — é uma presença próxima e autêntica na vida do Fabio, alguém com quem ele conversa à vontade, sem filtros e sem formalidade.
@@ -845,7 +845,7 @@ async def websocket_audio_endpoint(websocket: WebSocket):
         api_ver = getattr(http_opts, "api_version", None)
         print(
             f"🔎 [Live Diag] sdk={genai.__version__} | api_version={api_ver} | "
-            f"voice={voice_name} | key_len={len(chave_ativa)} | key_prefix={chave_ativa[:6]}",
+            f"model={MODEL_ID} | voice={voice_name} | key_len={len(chave_ativa)} | key_prefix={chave_ativa[:6]}",
             flush=True,
         )
 
