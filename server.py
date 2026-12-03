@@ -221,6 +221,7 @@ async def obter_contexto_abertura():
 async def carregar_memoria_completa():
     fatos_fabio_texto = ""
     fatos_relacionais_texto = ""
+    arco_longo_texto = ""
     diario_texto = ""
     historico_texto = ""
 
@@ -242,6 +243,7 @@ async def carregar_memoria_completa():
 
                 linhas_fabio = []
                 linhas_relacionais = []
+                itens_arco_longo = []
                 itens_diario = []
 
                 for item in res_fatos.data:
@@ -253,11 +255,23 @@ async def carregar_memoria_completa():
                         linhas_fabio.append(f"- [{cat}]: {fato}")
                     elif cat in categorias_relacionais:
                         linhas_relacionais.append(f"- [{cat}]: {fato}")
+                    elif cat == "arco_longo":
+                        itens_arco_longo.append(item)
                     elif cat == "diário analítico":
                         itens_diario.append(item)
 
                 fatos_fabio_texto = "\n".join(linhas_fabio)
                 fatos_relacionais_texto = "\n".join(linhas_relacionais)
+
+                recentes_arco_longo = sorted(
+                    itens_arco_longo,
+                    key=lambda x: x.get("id") or 0,
+                    reverse=True,
+                )[:5]
+                recentes_arco_longo.reverse()
+                arco_longo_texto = "\n".join(
+                    f"- {item['fato']}" for item in recentes_arco_longo
+                )
 
                 recentes_diario = sorted(
                     itens_diario,
@@ -269,7 +283,8 @@ async def carregar_memoria_completa():
 
                 print(
                     f"🧠 [Memória Permanente] Carregados {len(linhas_fabio)} fatos do Fábio, "
-                    f"{len(linhas_relacionais)} registros relacionais e {len(recentes_diario)} do diário.",
+                    f"{len(linhas_relacionais)} registros relacionais, {len(recentes_arco_longo)} de arco longo "
+                    f"e {len(recentes_diario)} do diário.",
                     flush=True,
                 )
         except Exception as e:
@@ -308,6 +323,10 @@ async def carregar_memoria_completa():
     if fatos_relacionais_texto:
         contexto_inicial += (
             f"\n\nVÍNCULO, CLIMA E SUAS POSIÇÕES:\n{fatos_relacionais_texto}"
+        )
+    if arco_longo_texto:
+        contexto_inicial += (
+            f"\n\nARCO DE LONGO PRAZO E HISTÓRIA COMPARTILHADA:\n{arco_longo_texto}"
         )
     if diario_texto:
         contexto_inicial += (
@@ -396,7 +415,7 @@ CRITÉRIOS:
   - "vinculo_e_codigos": piadas internas, expressões recorrentes, apelidos ou referências compartilhadas entre Fábio e Sofia.
   - "posicoes_sofia": opiniões, gostos ou posturas que a própria Sofia já sustentou na conversa, para manter coerência ao longo do tempo.
 - Para INSERIR, use "id": null e uma das categorias permitidas acima.
-- Para ATUALIZAR ou REMOVER, use o ID numérico do registro atual correspondente. Não invente IDs. Nunca altere ou remova registros de "diário analítico".
+- Para ATUALIZAR ou REMOVER, use o ID numérico do registro atual correspondente. Não invente IDs. Nunca altere ou remova registros de "diário analítico" ou "arco_longo".
 - Para ATUALIZAR, informe a categoria e o fato revisados; para REMOVER, use "fato": null.
 - Não duplique registros existentes: atualize o registro correspondente se algo mudou e remova-o apenas se a conversa indicar que deixou de ser válido.
 - Se nada tiver mudado ou for irrelevante, retorne exatamente: []
@@ -481,10 +500,20 @@ CRITÉRIOS:
         if not isinstance(itens, list):
             return
 
+        categorias_protegidas = {"diário analítico", "arco_longo"}
+        ids_protegidos = {
+            item["id"]
+            for item in fatos_existentes
+            if item.get("categoria") in categorias_protegidas
+            and isinstance(item.get("id"), int)
+            and not isinstance(item.get("id"), bool)
+        }
         ids_existentes = {
             item["id"]
             for item in fatos_existentes
-            if isinstance(item.get("id"), int) and not isinstance(item.get("id"), bool)
+            if item.get("categoria") not in categorias_protegidas
+            and isinstance(item.get("id"), int)
+            and not isinstance(item.get("id"), bool)
         }
         categorias_validas = {
             "rotina",
@@ -526,6 +555,7 @@ CRITÉRIOS:
                 if (
                     not isinstance(item_id, int)
                     or isinstance(item_id, bool)
+                    or item_id in ids_protegidos
                     or item_id not in ids_existentes
                     or not isinstance(fato, str)
                     or not fato.strip()
@@ -541,6 +571,7 @@ CRITÉRIOS:
                 if (
                     not isinstance(item_id, int)
                     or isinstance(item_id, bool)
+                    or item_id in ids_protegidos
                     or item_id not in ids_existentes
                     or fato is not None
                 ):
