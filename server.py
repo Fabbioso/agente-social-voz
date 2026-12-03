@@ -93,7 +93,8 @@ SOFIA_LIVE_TOOLS = [
                 ),
             )
         ]
-    )
+    ),
+    {"google_search": {}},
 ]
 
 raw_url = os.environ.get("SUPABASE_URL", "").strip()
@@ -645,10 +646,30 @@ async def salvar_mensagem_memoria(speaker: str, texto: str):
         print(f"[Memória SQLite] Erro ao gravar registro: {e}", flush=True)
 
 
-async def extrair_e_salvar_memorias_autonomas():
+async def extrair_e_salvar_memorias_autonomas(
+    notas_voz_sessao: list[str] | None = None,
+):
     try:
         if not supabase_client:
             return
+
+        notas_sessao_lista = [
+            nota.strip() for nota in (notas_voz_sessao or []) if isinstance(nota, str) and nota.strip()
+        ]
+        notas_voz_normalizadas: set[str] = set()
+        for nota in notas_sessao_lista:
+            conteudo_nota = re.sub(r"^\[[^\]]+\]\s*", "", nota).strip().casefold()
+            if conteudo_nota:
+                notas_voz_normalizadas.add(conteudo_nota)
+
+        bloco_notas_sessao = ""
+        if notas_sessao_lista:
+            itens_notas_txt = "\n".join(f"- {nota}" for nota in notas_sessao_lista)
+            bloco_notas_sessao = (
+                "\n\nNOTAS JÁ SALVAS POR VOZ DURANTE ESTA CHAMADA (NÃO DUPLICAR):\n"
+                f"{itens_notas_txt}\n"
+                "ATENÇÃO: NÃO insira novamente fatos, ideias, lembretes ou projetos que já constem nessa lista acima."
+            )
 
         res_fatos = await executar_supabase_com_retry(
             lambda sb: sb.table("memorias_permanentes")
@@ -686,7 +707,7 @@ CONVERSA RECENTE:
 {dialogo}
 
 REGISTROS PERMANENTES ATUAIS (use os IDs para atualizar ou remover o registro correto):
-{fatos_existentes_txt}
+{fatos_existentes_txt}{bloco_notas_sessao}
 
 CRITÉRIOS:
 - Extraia fatos consistentes e duradouros sobre o Fábio E nuances relacionais relevantes entre ele e a Sofia. Ignore saudações genéricas e trivialidades sem valor factual ou afetivo.
@@ -784,10 +805,12 @@ CRITÉRIOS:
             texto = re.sub(r"\n?```$", "", texto).strip()
 
         if not texto or texto == "[]":
+            print("🪝 [Ganchos Abertos] Gravados: 0", flush=True)
             return
 
         itens = json.loads(texto)
         if not isinstance(itens, list):
+            print("🪝 [Ganchos Abertos] Gravados: 0", flush=True)
             return
 
         categorias_protegidas = {"diário analítico", "arco_longo", *CATEGORIAS_NOTA_VOZ}
@@ -817,6 +840,7 @@ CRITÉRIOS:
         }
         ganchos_inseridos_rodada = 0
         houve_alteracao_ganchos = False
+        ganchos_gravados: list[str] = []
 
         for item in itens:
             if not isinstance(item, dict):
@@ -839,17 +863,22 @@ CRITÉRIOS:
             if acao == "INSERIR":
                 if item_id is not None or not isinstance(fato, str) or not fato.strip():
                     continue
+                fato_limpo = fato.strip()
+                if fato_limpo.casefold() in notas_voz_normalizadas:
+                    continue
                 if categoria == "ganchos_abertos":
                     if ganchos_inseridos_rodada >= 2:
                         continue
                     ganchos_inseridos_rodada += 1
                     houve_alteracao_ganchos = True
                 await executar_supabase_com_retry(
-                    lambda sb, cat=categoria, f=fato.strip(): sb.table("memorias_permanentes")
+                    lambda sb, cat=categoria, f=fato_limpo: sb.table("memorias_permanentes")
                     .insert({"categoria": cat, "fato": f})
                     .execute(),
                     descricao="memorias_permanentes.insert",
                 )
+                if categoria == "ganchos_abertos":
+                    ganchos_gravados.append(fato_limpo)
             elif acao == "ATUALIZAR":
                 if (
                     not isinstance(item_id, int)
@@ -860,15 +889,18 @@ CRITÉRIOS:
                     or not fato.strip()
                 ):
                     continue
+                fato_limpo = fato.strip()
                 if categoria == "ganchos_abertos":
                     houve_alteracao_ganchos = True
                 await executar_supabase_com_retry(
-                    lambda sb, cat=categoria, f=fato.strip(), iid=item_id: sb.table("memorias_permanentes")
+                    lambda sb, cat=categoria, f=fato_limpo, iid=item_id: sb.table("memorias_permanentes")
                     .update({"categoria": cat, "fato": f})
                     .eq("id", iid)
                     .execute(),
                     descricao="memorias_permanentes.update",
                 )
+                if categoria == "ganchos_abertos":
+                    ganchos_gravados.append(fato_limpo)
             elif acao == "REMOVER":
                 if (
                     not isinstance(item_id, int)
@@ -908,14 +940,22 @@ CRITÉRIOS:
                     descricao="memorias_permanentes.ganchos_delete_excedente",
                 )
 
+        if ganchos_gravados:
+            print(
+                f"🪝 [Ganchos Abertos] Gravados ({len(ganchos_gravados)}): {ganchos_gravados}",
+                flush=True,
+            )
+        else:
+            print("🪝 [Ganchos Abertos] Gravados: 0", flush=True)
+
     except Exception as e:
         print(f"⚠️ [Memória Autônoma] Erro secundário ignorado: {e}")
         return
 
 
-def agendar_memoria_autonoma():
+def agendar_memoria_autonoma(notas_voz_sessao: list[str] | None = None):
     tarefa = asyncio.create_task(
-        extrair_e_salvar_memorias_autonomas(),
+        extrair_e_salvar_memorias_autonomas(notas_voz_sessao=notas_voz_sessao),
         name="memoria-autonoma",
     )
     _tarefas_memoria_autonoma.add(tarefa)
@@ -1032,6 +1072,10 @@ ESTILO VOCAL E PROSÓDIA:
 MEMÓRIA INSTANTÂNEA POR VOZ:
 - Sempre que o Fabio pedir para guardar uma ideia, anotar algo, registrar um projeto ou lembrar de um ponto específico durante a chamada, acione imediatamente a ferramenta `salvar_nota_memoria` informando um `conteudo` claro e conciso e a `categoria` mais adequada (`ideia`, `lembrete`, `fato_pessoal` ou `projeto`).
 - Assim que a ferramenta confirmar o salvamento, responda naturalmente em voz alta confirmando que anotou/guardou o ponto, sem interromper o clima da conversa e sem mencionar termos técnicos como ferramenta, função ou banco de dados.
+
+BUSCA EM TEMPO REAL NA WEB:
+- Você pode consultar informações atualizadas na web em tempo real (como clima, notícias do dia, horários, resultados ou fatos recentes) sempre que o assunto pedir ou o Fabio perguntar algo atual.
+- Responda de forma conversacional, direta e natural, integrando a informação à sua fala sem listar links, sem citar URLs e sem soar como leitura de resultado de busca.
 """
 
 @app.websocket("/ws/audio")
@@ -1046,6 +1090,7 @@ async def websocket_audio_endpoint(websocket: WebSocket):
     buffer_sofia_partes = ""
     fabio_turno_salvo = False
     fabio_transcricao_buffer = []
+    notas_voz_sessao: list[str] = []
 
     try:
         agora_sp = datetime.now(FUSO_SP)
@@ -1263,6 +1308,10 @@ async def websocket_audio_endpoint(websocket: WebSocket):
                                             args.get("conteudo", ""),
                                             args.get("categoria", ""),
                                         )
+                                        if resultado.get("salvo") and resultado.get("conteudo"):
+                                            notas_voz_sessao.append(
+                                                f"[{resultado.get('categoria', 'fato_pessoal')}] {resultado['conteudo']}"
+                                            )
                                     else:
                                         resultado = {
                                             "status": "erro",
@@ -1410,7 +1459,7 @@ async def websocket_audio_endpoint(websocket: WebSocket):
         buffer_sofia = ""
         buffer_sofia_partes = ""
         print("🔌 Canal de áudio finalizado.\n", flush=True)
-        agendar_memoria_autonoma()
+        agendar_memoria_autonoma(list(notas_voz_sessao))
 
 
 if __name__ == "__main__":
