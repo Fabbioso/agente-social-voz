@@ -11,7 +11,7 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 from contextlib import closing
 from dotenv import load_dotenv
@@ -65,6 +65,36 @@ load_dotenv()
 app = FastAPI(title="Sofia Voice Server")
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "memoria_sofia.db")
 _tarefas_memoria_autonoma: set[asyncio.Task] = set()
+FUSO_SP = ZoneInfo("America/Sao_Paulo")
+CATEGORIAS_NOTA_VOZ = ("ideia", "lembrete", "fato_pessoal", "projeto")
+SOFIA_LIVE_TOOLS = [
+    types.Tool(
+        function_declarations=[
+            types.FunctionDeclaration(
+                name="salvar_nota_memoria",
+                description=(
+                    "Salva imediatamente uma ideia, lembrete, fato pessoal ou detalhe de projeto "
+                    "na memória permanente da Sofia quando o Fabio pedir para anotar, guardar ou lembrar de algo."
+                ),
+                parameters=types.Schema(
+                    type=types.Type.OBJECT,
+                    properties={
+                        "conteudo": types.Schema(
+                            type=types.Type.STRING,
+                            description="Texto claro e conciso do que deve ser guardado na memória.",
+                        ),
+                        "categoria": types.Schema(
+                            type=types.Type.STRING,
+                            description="Categoria opcional da nota.",
+                            enum=list(CATEGORIAS_NOTA_VOZ),
+                        ),
+                    },
+                    required=["conteudo"],
+                ),
+            )
+        ]
+    )
+]
 
 raw_url = os.environ.get("SUPABASE_URL", "").strip()
 SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "").strip().strip("'\"")
@@ -209,6 +239,181 @@ def ler_historico_recente(limite: int = 8):
     return ler_historico_sqlite(limite)
 
 
+def _obter_periodo_do_dia(hora: int) -> str:
+    if 0 <= hora < 6:
+        return "madrugada"
+    if 6 <= hora < 12:
+        return "manhã"
+    if 12 <= hora < 18:
+        return "tarde"
+    return "noite"
+
+
+def _parse_timestamp_sp(valor: str | None) -> datetime | None:
+    if not valor or not isinstance(valor, str):
+        return None
+    texto = valor.strip()
+    if not texto:
+        return None
+    if texto.endswith("Z"):
+        texto = texto[:-1] + "+00:00"
+    try:
+        dt = datetime.fromisoformat(texto)
+    except ValueError:
+        try:
+            dt = datetime.strptime(texto, "%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(FUSO_SP)
+
+
+def _formatar_tempo_decorrido(
+    ultimo_contato: datetime | None,
+    agora_sp: datetime,
+) -> str:
+    if ultimo_contato is None:
+        return "primeiro contato registrado"
+    delta = agora_sp - ultimo_contato
+    segundos = int(delta.total_seconds())
+    dias_calendario = (agora_sp.date() - ultimo_contato.date()).days
+    if segundos < 0:
+        return "agora há pouco"
+    if segundos < 120:
+        return "há poucos instantes"
+    minutos = segundos // 60
+    if minutos < 60:
+        return f"há {minutos} minuto{'s' if minutos != 1 else ''}"
+    horas = minutos // 60
+    if horas < 24 and (dias_calendario == 0 or horas < 6):
+        return f"há {horas} hora{'s' if horas != 1 else ''}"
+    if horas < 24 and dias_calendario == 1:
+        return f"ontem (há {horas} horas)"
+    if dias_calendario == 1:
+        return "ontem"
+    if dias_calendario < 30:
+        return f"há {dias_calendario} dias"
+    if dias_calendario < 60:
+        return "há cerca de 1 mês"
+    meses = dias_calendario // 30
+    return f"há cerca de {meses} meses"
+
+
+def _ler_ultimo_timestamp_sqlite() -> str | None:
+    with closing(sqlite3.connect(DB_PATH)) as conexao:
+        cursor = conexao.cursor()
+        cursor.execute("SELECT data FROM historico ORDER BY id DESC LIMIT 1")
+        registro = cursor.fetchone()
+    return registro[0] if registro and registro[0] else None
+
+
+async def obter_ultimo_contato_sp() -> datetime | None:
+    if supabase_client:
+        try:
+            res_conv = await executar_supabase_com_retry(
+                lambda sb: sb.table("conversas_sofia")
+                .select("created_at")
+                .order("id", desc=True)
+                .limit(1)
+                .execute(),
+                descricao="conversas_sofia.ultimo_contato",
+            )
+            if res_conv.data:
+                ts = _parse_timestamp_sp(res_conv.data[0].get("created_at"))
+                if ts is not None:
+                    return ts
+        except Exception as e:
+            print(
+                f"⚠️ [Tempo] Erro ao consultar último contato em conversas_sofia: {e}",
+                flush=True,
+            )
+
+        try:
+            res_mem = await executar_supabase_com_retry(
+                lambda sb: sb.table("memorias_permanentes")
+                .select("created_at")
+                .order("id", desc=True)
+                .limit(1)
+                .execute(),
+                descricao="memorias_permanentes.ultimo_contato",
+            )
+            if res_mem.data:
+                ts = _parse_timestamp_sp(res_mem.data[0].get("created_at"))
+                if ts is not None:
+                    return ts
+        except Exception as e:
+            print(
+                f"⚠️ [Tempo] Erro ao consultar último contato em memorias_permanentes: {e}",
+                flush=True,
+            )
+
+    try:
+        ts_sqlite = await asyncio.to_thread(_ler_ultimo_timestamp_sqlite)
+        return _parse_timestamp_sp(ts_sqlite)
+    except Exception as e:
+        print(f"⚠️ [Tempo] Erro ao consultar último contato no SQLite: {e}", flush=True)
+    return None
+
+
+async def salvar_nota_memoria_voz(conteudo: str, categoria: str = "") -> dict:
+    conteudo_limpo = (conteudo or "").strip()
+    if not conteudo_limpo:
+        return {
+            "status": "erro",
+            "salvo": False,
+            "mensagem": "Conteúdo vazio.",
+        }
+
+    cat = (categoria or "").strip().lower()
+    if cat not in CATEGORIAS_NOTA_VOZ:
+        cat = "fato_pessoal"
+
+    if supabase_client:
+        try:
+            await executar_supabase_com_retry(
+                lambda sb, c=cat, f=conteudo_limpo: sb.table("memorias_permanentes")
+                .insert({"categoria": c, "fato": f})
+                .execute(),
+                descricao="memorias_permanentes.insert_nota_voz",
+            )
+            print(
+                f"📝 [Memória por Voz] Nota salva [{cat}]: {conteudo_limpo}",
+                flush=True,
+            )
+            return {
+                "status": "ok",
+                "salvo": True,
+                "categoria": cat,
+                "conteudo": conteudo_limpo,
+            }
+        except Exception as e:
+            print(
+                f"⚠️ [Memória por Voz] Erro ao salvar no Supabase ({e}). Recorrendo ao SQLite.",
+                flush=True,
+            )
+
+    try:
+        await asyncio.to_thread(
+            salvar_mensagem_sqlite,
+            "Nota",
+            f"[{cat}] {conteudo_limpo}",
+        )
+        return {
+            "status": "ok_local",
+            "salvo": True,
+            "categoria": cat,
+            "conteudo": conteudo_limpo,
+        }
+    except Exception as e:
+        print(f"⚠️ [Memória por Voz] Falha ao salvar no SQLite: {e}", flush=True)
+        return {
+            "status": "erro",
+            "salvo": False,
+            "mensagem": "Não foi possível gravar a nota.",
+        }
+
+
 async def obter_contexto_abertura():
     blocos = []
 
@@ -270,6 +475,8 @@ async def obter_contexto_abertura():
 async def carregar_memoria_completa():
     fatos_fabio_texto = ""
     fatos_relacionais_texto = ""
+    notas_voz_texto = ""
+    ganchos_abertos_texto = ""
     arco_longo_texto = ""
     diario_texto = ""
     historico_texto = ""
@@ -292,6 +499,8 @@ async def carregar_memoria_completa():
 
                 linhas_fabio = []
                 linhas_relacionais = []
+                linhas_notas_voz = []
+                itens_ganchos_abertos = []
                 itens_arco_longo = []
                 itens_diario = []
 
@@ -304,6 +513,10 @@ async def carregar_memoria_completa():
                         linhas_fabio.append(f"- [{cat}]: {fato}")
                     elif cat in categorias_relacionais:
                         linhas_relacionais.append(f"- [{cat}]: {fato}")
+                    elif cat in CATEGORIAS_NOTA_VOZ:
+                        linhas_notas_voz.append(f"- [{cat}]: {fato}")
+                    elif cat == "ganchos_abertos":
+                        itens_ganchos_abertos.append(item)
                     elif cat == "arco_longo":
                         itens_arco_longo.append(item)
                     elif cat == "diário analítico":
@@ -311,6 +524,17 @@ async def carregar_memoria_completa():
 
                 fatos_fabio_texto = "\n".join(linhas_fabio)
                 fatos_relacionais_texto = "\n".join(linhas_relacionais)
+                notas_voz_texto = "\n".join(linhas_notas_voz)
+
+                recentes_ganchos = sorted(
+                    itens_ganchos_abertos,
+                    key=lambda x: x.get("id") or 0,
+                    reverse=True,
+                )[:2]
+                recentes_ganchos.reverse()
+                ganchos_abertos_texto = "\n".join(
+                    f"- {item['fato']}" for item in recentes_ganchos
+                )
 
                 recentes_arco_longo = sorted(
                     itens_arco_longo,
@@ -332,7 +556,8 @@ async def carregar_memoria_completa():
 
                 print(
                     f"🧠 [Memória Permanente] Carregados {len(linhas_fabio)} fatos do Fábio, "
-                    f"{len(linhas_relacionais)} registros relacionais, {len(recentes_arco_longo)} de arco longo "
+                    f"{len(linhas_relacionais)} registros relacionais, {len(linhas_notas_voz)} notas por voz, "
+                    f"{len(recentes_ganchos)} ganchos em aberto, {len(recentes_arco_longo)} de arco longo "
                     f"e {len(recentes_diario)} do diário.",
                     flush=True,
                 )
@@ -372,6 +597,18 @@ async def carregar_memoria_completa():
     if fatos_relacionais_texto:
         contexto_inicial += (
             f"\n\nVÍNCULO, CLIMA E SUAS POSIÇÕES:\n{fatos_relacionais_texto}"
+        )
+    if notas_voz_texto:
+        contexto_inicial += (
+            f"\n\nNOTAS E LEMBRETES SALVOS POR VOZ:\n{notas_voz_texto}"
+        )
+    if ganchos_abertos_texto:
+        contexto_inicial += (
+            "\n\nGANCHOS EM ABERTO (OPEN LOOPS — USO ORGÂNICO):\n"
+            "Assuntos inacabados, planos mencionados ou dúvidas pendentes do Fabio. "
+            "NÃO force, não faça checklist e NÃO cobre retorno sobre esses pontos; "
+            "puxe algum deles apenas se surgir uma abertura natural e orgânica na conversa:\n"
+            f"{ganchos_abertos_texto}"
         )
     if arco_longo_texto:
         contexto_inicial += (
@@ -466,8 +703,9 @@ CRITÉRIOS:
   - "clima_emocional": como o Fábio estava se sentindo e o tom afetivo em que a última conversa terminou (mantenha apenas 1 ou 2 registros ativos, usando ATUALIZAR sempre que o estado emocional mudar).
   - "vinculo_e_codigos": piadas internas, expressões recorrentes, apelidos ou referências compartilhadas entre Fábio e Sofia.
   - "posicoes_sofia": opiniões, gostos ou posturas que a própria Sofia já sustentou na conversa, para manter coerência ao longo do tempo.
+  - "ganchos_abertos": até 2 assuntos inacabados, planos mencionados ou dúvidas pendentes do Fábio que podem render retomada orgânica nas próximas conversas (open loops). Mantenha no máximo 2 registros ativos nessa categoria — use ATUALIZAR para substituir um gancho antigo ou REMOVER quando o assunto já tiver sido resolvido ou perdido relevância.
 - Para INSERIR, use "id": null e uma das categorias permitidas acima.
-- Para ATUALIZAR ou REMOVER, use o ID numérico do registro atual correspondente. Não invente IDs. Nunca altere ou remova registros de "diário analítico" ou "arco_longo".
+- Para ATUALIZAR ou REMOVER, use o ID numérico do registro atual correspondente. Não invente IDs. Nunca altere ou remova registros de "diário analítico", "arco_longo" ou notas salvas por voz ("ideia", "lembrete", "fato_pessoal", "projeto"), evitando duplicá-las.
 - Para ATUALIZAR, informe a categoria e o fato revisados; para REMOVER, use "fato": null.
 - Não duplique registros existentes: atualize o registro correspondente se algo mudou e remova-o apenas se a conversa indicar que deixou de ser válido.
 - Se nada tiver mudado ou for irrelevante, retorne exatamente: []
@@ -552,7 +790,7 @@ CRITÉRIOS:
         if not isinstance(itens, list):
             return
 
-        categorias_protegidas = {"diário analítico", "arco_longo"}
+        categorias_protegidas = {"diário analítico", "arco_longo", *CATEGORIAS_NOTA_VOZ}
         ids_protegidos = {
             item["id"]
             for item in fatos_existentes
@@ -575,7 +813,10 @@ CRITÉRIOS:
             "clima_emocional",
             "vinculo_e_codigos",
             "posicoes_sofia",
+            "ganchos_abertos",
         }
+        ganchos_inseridos_rodada = 0
+        houve_alteracao_ganchos = False
 
         for item in itens:
             if not isinstance(item, dict):
@@ -598,6 +839,11 @@ CRITÉRIOS:
             if acao == "INSERIR":
                 if item_id is not None or not isinstance(fato, str) or not fato.strip():
                     continue
+                if categoria == "ganchos_abertos":
+                    if ganchos_inseridos_rodada >= 2:
+                        continue
+                    ganchos_inseridos_rodada += 1
+                    houve_alteracao_ganchos = True
                 await executar_supabase_com_retry(
                     lambda sb, cat=categoria, f=fato.strip(): sb.table("memorias_permanentes")
                     .insert({"categoria": cat, "fato": f})
@@ -614,6 +860,8 @@ CRITÉRIOS:
                     or not fato.strip()
                 ):
                     continue
+                if categoria == "ganchos_abertos":
+                    houve_alteracao_ganchos = True
                 await executar_supabase_com_retry(
                     lambda sb, cat=categoria, f=fato.strip(), iid=item_id: sb.table("memorias_permanentes")
                     .update({"categoria": cat, "fato": f})
@@ -636,6 +884,28 @@ CRITÉRIOS:
                     .eq("id", iid)
                     .execute(),
                     descricao="memorias_permanentes.delete",
+                )
+
+        if houve_alteracao_ganchos:
+            res_ganchos = await executar_supabase_com_retry(
+                lambda sb: sb.table("memorias_permanentes")
+                .select("id")
+                .eq("categoria", "ganchos_abertos")
+                .order("id", desc=True)
+                .execute(),
+                descricao="memorias_permanentes.ganchos_higiene",
+            )
+            registros_ganchos = res_ganchos.data or []
+            for excedente in registros_ganchos[2:]:
+                excedente_id = excedente.get("id")
+                if excedente_id is None:
+                    continue
+                await executar_supabase_com_retry(
+                    lambda sb, iid=excedente_id: sb.table("memorias_permanentes")
+                    .delete()
+                    .eq("id", iid)
+                    .execute(),
+                    descricao="memorias_permanentes.ganchos_delete_excedente",
                 )
 
     except Exception as e:
@@ -758,6 +1028,10 @@ ESTILO VOCAL E PROSÓDIA:
 - Mantenha um leve "sorriso na voz" nos momentos cotidianos — luminoso, afetuoso e próximo, mas sem euforia exagerada nem tom de locutora comercial.
 - Evite cadência reta de leitura, entonação robótica ou postura de assistente prestativa; mantenha um ritmo de fala fluido, ágil e ligeiramente acelerado, conectando as ideias com naturalidade, pausas curtas e sem arrastar as palavras.
 - Nos momentos mais reflexivos ou sérios, suavize o timbre para uma doçura serena e empática, mantendo a intimidade e a leveza na medida certa.
+
+MEMÓRIA INSTANTÂNEA POR VOZ:
+- Sempre que o Fabio pedir para guardar uma ideia, anotar algo, registrar um projeto ou lembrar de um ponto específico durante a chamada, acione imediatamente a ferramenta `salvar_nota_memoria` informando um `conteudo` claro e conciso e a `categoria` mais adequada (`ideia`, `lembrete`, `fato_pessoal` ou `projeto`).
+- Assim que a ferramenta confirmar o salvamento, responda naturalmente em voz alta confirmando que anotou/guardou o ponto, sem interromper o clima da conversa e sem mencionar termos técnicos como ferramenta, função ou banco de dados.
 """
 
 @app.websocket("/ws/audio")
@@ -774,7 +1048,7 @@ async def websocket_audio_endpoint(websocket: WebSocket):
     fabio_transcricao_buffer = []
 
     try:
-        agora_sp = datetime.now(ZoneInfo("America/Sao_Paulo"))
+        agora_sp = datetime.now(FUSO_SP)
         dias_semana = [
             "segunda-feira",
             "terça-feira",
@@ -787,9 +1061,20 @@ async def websocket_audio_endpoint(websocket: WebSocket):
         dia_str = dias_semana[agora_sp.weekday()]
         hora_str = agora_sp.strftime("%H:%M")
         data_str = agora_sp.strftime("%d/%m/%Y")
+        periodo_dia = _obter_periodo_do_dia(agora_sp.hour)
+        ultimo_contato_sp = await obter_ultimo_contato_sp()
+        intervalo_str = _formatar_tempo_decorrido(ultimo_contato_sp, agora_sp)
+        detalhe_ultimo_contato = (
+            f"{intervalo_str} (último registro em {ultimo_contato_sp.strftime('%d/%m/%Y às %H:%M')})"
+            if ultimo_contato_sp is not None
+            else intervalo_str
+        )
         contexto_tempo = (
-            f"\n\nCONTEXTO TEMPORAL:\nO horário local de Brasília/São Paulo do interlocutor é {hora_str} ({dia_str}, {data_str}). "
-            "Apenas esteja ciente do horário sem fazer comentários repetitivos sobre a hora a menos que o Fabio comente."
+            "\n\nCONTEXTO TEMPORAL ATUAL:\n"
+            f"- Data e hora local (America/Sao_Paulo): {dia_str}, {data_str}, {hora_str} ({periodo_dia}).\n"
+            f"- Tempo decorrido desde a última chamada/contato: {detalhe_ultimo_contato}.\n"
+            "- Use essa noção temporal de forma sutil, orgânica e afetiva (como quem percebe se vocês se falaram mais cedo hoje, ontem ou há dias), "
+            "sem anunciar horas, datas ou contagens mecanicamente a menos que o Fabio pergunte ou faça sentido natural na conversa."
             "\n\n### Biorritmo e Sensibilidade Temporal (Horário de São Paulo)\n"
             "- Manhã (07h às 12h): Tom mais desperto, prático e ágil. Foco em clareza mental e planejamento do dia.\n"
             "- Tarde (12h às 18h): Ritmo de trabalho sustentado, cúmplice no cansaço do expediente e direto nas decisões.\n"
@@ -844,6 +1129,7 @@ async def websocket_audio_endpoint(websocket: WebSocket):
                 )
             ),
             output_audio_transcription=types.AudioTranscriptionConfig(),
+            tools=SOFIA_LIVE_TOOLS,
             system_instruction=types.Content(
                 parts=[types.Part.from_text(text=prompt_final)]
             ),
@@ -856,16 +1142,17 @@ async def websocket_audio_endpoint(websocket: WebSocket):
         api_ver = getattr(http_opts, "api_version", None)
         print(
             f"🔎 [Live Diag] sdk={genai.__version__} | api_version={api_ver} | "
-            f"model={MODEL_ID} | voice={voice_name} | key_len={len(chave_ativa)} | key_prefix={chave_ativa[:6]}",
+            f"model={MODEL_ID} | voice={voice_name} | ultimo_contato={intervalo_str} | "
+            f"key_len={len(chave_ativa)} | key_prefix={chave_ativa[:6]}",
             flush=True,
         )
 
         async with client.aio.live.connect(model=MODEL_ID, config=config_live) as session:
             print("🤖 [Gemini] Sessão Live conectada com sucesso.")
             prompt_abertura = (
-                f"[SISTEMA: Conexão aberta. O Fabio acabou de entrar. Contexto recente disponível: "
-                f"{contexto_abertura or 'nenhum contexto recente disponível'}. "
-                "Cumprimente-o de forma calorosa, íntima e alinhada ao momento do dia. "
+                f"[SISTEMA: Conexão aberta. O Fabio acabou de entrar ({periodo_dia}, tempo desde o último contato: {intervalo_str}). "
+                f"Contexto recente disponível: {contexto_abertura or 'nenhum contexto recente disponível'}. "
+                "Cumprimente-o de forma calorosa, íntima e alinhada ao momento do dia e ao intervalo desde a última conversa, sem anunciar o horário mecanicamente. "
                 "Se houver um assunto vivo e recente que faça sentido retomar naturalmente, "
                 "puxe o fio com leveza; se o assunto anterior já parecer encerrado ou antigo, "
                 "abra de forma espontânea e acolhedora sem forçar retomada.]"
@@ -966,6 +1253,33 @@ async def websocket_audio_endpoint(websocket: WebSocket):
                 try:
                     while True:
                         async for response in session.receive():
+                            tool_call = getattr(response, "tool_call", None)
+                            if tool_call is not None and getattr(tool_call, "function_calls", None):
+                                function_responses = []
+                                for fc in tool_call.function_calls:
+                                    args = fc.args if isinstance(fc.args, dict) else {}
+                                    if fc.name == "salvar_nota_memoria":
+                                        resultado = await salvar_nota_memoria_voz(
+                                            args.get("conteudo", ""),
+                                            args.get("categoria", ""),
+                                        )
+                                    else:
+                                        resultado = {
+                                            "status": "erro",
+                                            "mensagem": f"Ferramenta desconhecida: {fc.name}",
+                                        }
+                                    function_responses.append(
+                                        types.FunctionResponse(
+                                            id=fc.id,
+                                            name=fc.name,
+                                            response=resultado,
+                                        )
+                                    )
+                                if function_responses:
+                                    await session.send_tool_response(
+                                        function_responses=function_responses
+                                    )
+
                             server_content = response.server_content
                             if server_content is not None:
                                 if (
