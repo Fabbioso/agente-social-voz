@@ -104,6 +104,55 @@ else:
     )
 
 
+def _reinicializar_supabase_client() -> Client | None:
+    global supabase_client
+    if SUPABASE_URL and SUPABASE_KEY:
+        supabase_client = create_client(SUPABASE_URL, SUPABASE_KEY)
+        print("🔄 [Supabase] Cliente reinicializado após desconexão ociosa.", flush=True)
+        return supabase_client
+    return None
+
+
+def _eh_erro_conexao_supabase(erro: Exception) -> bool:
+    sinais = (
+        "Server disconnected",
+        "RemoteProtocolError",
+        "ConnectError",
+        "ConnectionResetError",
+        "BrokenPipeError",
+    )
+    atual = erro
+    visitados = set()
+    while atual is not None and id(atual) not in visitados:
+        visitados.add(id(atual))
+        texto = f"{type(atual).__name__}: {atual}"
+        if any(sinal in texto for sinal in sinais):
+            return True
+        atual = getattr(atual, "__cause__", None) or getattr(atual, "__context__", None)
+    return False
+
+
+async def executar_supabase_com_retry(operacao, descricao: str = "gravação"):
+    max_tentativas = 2
+    for tentativa in range(max_tentativas):
+        try:
+            sb = supabase_client
+            if sb is None:
+                sb = await asyncio.to_thread(_reinicializar_supabase_client)
+            return await asyncio.to_thread(operacao, sb)
+        except Exception as e:
+            if tentativa == 0 and _eh_erro_conexao_supabase(e):
+                print(
+                    f"⚠️ [Supabase] Erro de conexão em {descricao} ({e}). "
+                    "Reinicializando cliente e tentando novamente...",
+                    flush=True,
+                )
+                await asyncio.sleep(0.3)
+                await asyncio.to_thread(_reinicializar_supabase_client)
+                continue
+            raise
+
+
 def inicializar_banco():
     with closing(sqlite3.connect(DB_PATH)) as conexao:
         with conexao:
@@ -344,10 +393,11 @@ async def carregar_memoria_completa():
 async def salvar_mensagem_memoria(speaker: str, texto: str):
     if supabase_client:
         try:
-            await asyncio.to_thread(
-                lambda: supabase_client.table("conversas_sofia").insert(
-                    {"speaker": speaker, "text": texto}
-                ).execute()
+            await executar_supabase_com_retry(
+                lambda sb: sb.table("conversas_sofia")
+                .insert({"speaker": speaker, "text": texto})
+                .execute(),
+                descricao="conversas_sofia.insert",
             )
             return
         except Exception as e:
@@ -363,10 +413,11 @@ async def extrair_e_salvar_memorias_autonomas():
         if not supabase_client:
             return
 
-        res_fatos = await asyncio.to_thread(
-            lambda: supabase_client.table("memorias_permanentes")
+        res_fatos = await executar_supabase_com_retry(
+            lambda sb: sb.table("memorias_permanentes")
             .select("id, categoria, fato")
-            .execute()
+            .execute(),
+            descricao="memorias_permanentes.select",
         )
         fatos_existentes = res_fatos.data or []
         fatos_existentes_txt = "\n".join(
@@ -374,12 +425,13 @@ async def extrair_e_salvar_memorias_autonomas():
             for item in fatos_existentes
         )
 
-        res_conversas = await asyncio.to_thread(
-            lambda: supabase_client.table("conversas_sofia")
+        res_conversas = await executar_supabase_com_retry(
+            lambda sb: sb.table("conversas_sofia")
             .select("speaker, text")
             .order("id", desc=True)
             .limit(15)
-            .execute()
+            .execute(),
+            descricao="conversas_sofia.select",
         )
         if not res_conversas.data or len(res_conversas.data) < 4:
             return
@@ -546,10 +598,11 @@ CRITÉRIOS:
             if acao == "INSERIR":
                 if item_id is not None or not isinstance(fato, str) or not fato.strip():
                     continue
-                await asyncio.to_thread(
-                    lambda: supabase_client.table("memorias_permanentes")
-                    .insert({"categoria": categoria, "fato": fato.strip()})
-                    .execute()
+                await executar_supabase_com_retry(
+                    lambda sb, cat=categoria, f=fato.strip(): sb.table("memorias_permanentes")
+                    .insert({"categoria": cat, "fato": f})
+                    .execute(),
+                    descricao="memorias_permanentes.insert",
                 )
             elif acao == "ATUALIZAR":
                 if (
@@ -561,11 +614,12 @@ CRITÉRIOS:
                     or not fato.strip()
                 ):
                     continue
-                await asyncio.to_thread(
-                    lambda: supabase_client.table("memorias_permanentes")
-                    .update({"categoria": categoria, "fato": fato.strip()})
-                    .eq("id", item_id)
-                    .execute()
+                await executar_supabase_com_retry(
+                    lambda sb, cat=categoria, f=fato.strip(), iid=item_id: sb.table("memorias_permanentes")
+                    .update({"categoria": cat, "fato": f})
+                    .eq("id", iid)
+                    .execute(),
+                    descricao="memorias_permanentes.update",
                 )
             elif acao == "REMOVER":
                 if (
@@ -576,11 +630,12 @@ CRITÉRIOS:
                     or fato is not None
                 ):
                     continue
-                await asyncio.to_thread(
-                    lambda: supabase_client.table("memorias_permanentes")
+                await executar_supabase_com_retry(
+                    lambda sb, iid=item_id: sb.table("memorias_permanentes")
                     .delete()
-                    .eq("id", item_id)
-                    .execute()
+                    .eq("id", iid)
+                    .execute(),
+                    descricao="memorias_permanentes.delete",
                 )
 
     except Exception as e:
