@@ -762,6 +762,10 @@ async def websocket_audio_endpoint(websocket: WebSocket):
     ultima_interrupcao = 0.0
     inicio_fala_sofia = None
     interrupcao_confirmada = False
+    buffer_sofia = ""
+    buffer_sofia_partes = ""
+    fabio_turno_salvo = False
+    fabio_transcricao_buffer = []
 
     try:
         agora_sp = datetime.now(ZoneInfo("America/Sao_Paulo"))
@@ -808,6 +812,8 @@ async def websocket_audio_endpoint(websocket: WebSocket):
             + contexto_noticias
         )
 
+        voice_name = os.getenv("SOFIA_VOICE_NAME", "Kore").strip() or "Kore"  # Opções calorosas: Kore, Aoede, Leda, Zephyr
+
         config_live = types.LiveConnectConfig(
             temperature=0.8,
             response_modalities=["AUDIO"],
@@ -822,7 +828,7 @@ async def websocket_audio_endpoint(websocket: WebSocket):
             speech_config=types.SpeechConfig(
                 voice_config=types.VoiceConfig(
                     prebuilt_voice_config=types.PrebuiltVoiceConfig(
-                        voice_name=os.getenv("SOFIA_VOICE_NAME", "Kore").strip() or "Kore"  # Opções calorosas: Kore, Aoede, Leda, Zephyr
+                        voice_name=voice_name
                     )
                 )
             ),
@@ -839,7 +845,8 @@ async def websocket_audio_endpoint(websocket: WebSocket):
         api_ver = getattr(http_opts, "api_version", None)
         print(
             f"🔎 [Live Diag] sdk={genai.__version__} | api_version={api_ver} | "
-            f"key_len={len(chave_ativa)} | key_prefix={chave_ativa[:6]}"
+            f"voice={voice_name} | key_len={len(chave_ativa)} | key_prefix={chave_ativa[:6]}",
+            flush=True,
         )
 
         async with client.aio.live.connect(model=MODEL_ID, config=config_live) as session:
@@ -943,10 +950,8 @@ async def websocket_audio_endpoint(websocket: WebSocket):
                 """Recebe respostas em áudio PCM 24kHz e transcrições do Gemini."""
                 nonlocal sofia_falando, ultima_interrupcao
                 nonlocal inicio_fala_sofia, interrupcao_confirmada
-                buffer_sofia = ""
-                buffer_sofia_partes = ""
-                fabio_turno_salvo = False
-                fabio_transcricao_buffer = []
+                nonlocal buffer_sofia, buffer_sofia_partes
+                nonlocal fabio_turno_salvo, fabio_transcricao_buffer
                 try:
                     while True:
                         async for response in session.receive():
@@ -1014,6 +1019,7 @@ async def websocket_audio_endpoint(websocket: WebSocket):
                                         frase_bruta = "".join(
                                             fabio_transcricao_buffer
                                         )
+                                        fabio_transcricao_buffer.clear()
                                         frase_limpa = sanitizar_transcricao(
                                             frase_bruta
                                         )
@@ -1029,16 +1035,18 @@ async def websocket_audio_endpoint(websocket: WebSocket):
                                                     "Fabio", frase_limpa
                                                 )
                                             )
+                                    else:
+                                        fabio_transcricao_buffer.clear()
                                     fabio_turno_salvo = False
-                                    fabio_transcricao_buffer.clear()
                                     print("💬 [Sofia] Turno concluído.")
+                                    texto_bruto_sofia = buffer_sofia or buffer_sofia_partes
+                                    buffer_sofia = ""
+                                    buffer_sofia_partes = ""
                                     texto_sofia = texto_memoria_valido(
-                                        buffer_sofia or buffer_sofia_partes
+                                        texto_bruto_sofia
                                     )
                                     if texto_sofia:
                                         await salvar_mensagem_memoria("Sofia", texto_sofia)
-                                    buffer_sofia = ""
-                                    buffer_sofia_partes = ""
 
                         await asyncio.sleep(0.05)
                 except (WebSocketDisconnect, asyncio.CancelledError):
@@ -1048,6 +1056,10 @@ async def websocket_audio_endpoint(websocket: WebSocket):
                     print(f"⚠️ [Erro na saída para o celular]: {e}", flush=True)
                 finally:
                     sofia_falando = False
+                    fabio_transcricao_buffer.clear()
+                    fabio_turno_salvo = False
+                    buffer_sofia = ""
+                    buffer_sofia_partes = ""
 
             task_output = asyncio.create_task(gemini_to_client())
             task_input = asyncio.create_task(client_to_gemini())
@@ -1068,6 +1080,10 @@ async def websocket_audio_endpoint(websocket: WebSocket):
             print(f"🔎 [Live Diag Body]: {corpo_http.decode('utf-8', errors='ignore')}", flush=True)
     finally:
         sofia_falando = False
+        fabio_transcricao_buffer.clear()
+        fabio_turno_salvo = False
+        buffer_sofia = ""
+        buffer_sofia_partes = ""
         print("🔌 Canal de áudio finalizado.\n", flush=True)
         agendar_memoria_autonoma()
 
