@@ -11,7 +11,7 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from contextlib import closing
 from dotenv import load_dotenv
@@ -21,6 +21,13 @@ from fastapi.responses import FileResponse
 from google import genai
 from google.genai import types
 from supabase import create_client, Client
+
+try:
+    from google.oauth2 import service_account
+    from googleapiclient.discovery import build as build_google_service
+except ImportError:
+    service_account = None
+    build_google_service = None
 
 _cache_noticias = {"timestamp": 0, "manchetes": []}
 
@@ -67,6 +74,7 @@ DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "memoria_sofi
 _tarefas_memoria_autonoma: set[asyncio.Task] = set()
 FUSO_SP = ZoneInfo("America/Sao_Paulo")
 CATEGORIAS_NOTA_VOZ = ("ideia", "lembrete", "fato_pessoal", "projeto")
+GOOGLE_CALENDAR_SCOPES = ["https://www.googleapis.com/auth/calendar"]
 SOFIA_LIVE_TOOLS = [
     types.Tool(
         function_declarations=[
@@ -91,7 +99,56 @@ SOFIA_LIVE_TOOLS = [
                     },
                     required=["conteudo"],
                 ),
-            )
+            ),
+            types.FunctionDeclaration(
+                name="consultar_agenda",
+                description=(
+                    "Lista os compromissos e eventos da agenda do Fabio no Google Calendar "
+                    "para um intervalo de dias a partir de uma data."
+                ),
+                parameters=types.Schema(
+                    type=types.Type.OBJECT,
+                    properties={
+                        "data_inicio": types.Schema(
+                            type=types.Type.STRING,
+                            description="Data inicial no formato YYYY-MM-DD (opcional; padrão hoje em America/Sao_Paulo).",
+                        ),
+                        "dias": types.Schema(
+                            type=types.Type.INTEGER,
+                            description="Quantidade de dias a consultar a partir da data inicial (opcional; padrão 3).",
+                        ),
+                    },
+                ),
+            ),
+            types.FunctionDeclaration(
+                name="criar_evento_agenda",
+                description=(
+                    "Cria um novo compromisso ou evento na agenda do Fabio no Google Calendar "
+                    "no fuso horário America/Sao_Paulo."
+                ),
+                parameters=types.Schema(
+                    type=types.Type.OBJECT,
+                    properties={
+                        "titulo": types.Schema(
+                            type=types.Type.STRING,
+                            description="Título curto e claro do compromisso.",
+                        ),
+                        "data_hora_inicio": types.Schema(
+                            type=types.Type.STRING,
+                            description="Data e hora de início em ISO 8601 com offset -03:00 (ex.: 2026-12-04T14:00:00-03:00).",
+                        ),
+                        "duracao_minutos": types.Schema(
+                            type=types.Type.INTEGER,
+                            description="Duração do evento em minutos (opcional; padrão 60).",
+                        ),
+                        "descricao": types.Schema(
+                            type=types.Type.STRING,
+                            description="Detalhes ou observações opcionais sobre o evento.",
+                        ),
+                    },
+                    required=["titulo", "data_hora_inicio"],
+                ),
+            ),
         ]
     ),
     {"google_search": {}},
@@ -413,6 +470,255 @@ async def salvar_nota_memoria_voz(conteudo: str, categoria: str = "") -> dict:
             "salvo": False,
             "mensagem": "Não foi possível gravar a nota.",
         }
+
+
+def _obter_servico_calendar():
+    if service_account is None or build_google_service is None:
+        return (
+            None,
+            None,
+            "As bibliotecas do Google Calendar ainda não estão instaladas no ambiente.",
+        )
+
+    cred_raw = os.environ.get("GOOGLE_CALENDAR_CREDENTIALS_JSON", "").strip()
+    calendar_id = os.environ.get("GOOGLE_CALENDAR_ID", "").strip()
+    if not cred_raw or not calendar_id:
+        return (
+            None,
+            None,
+            "Agenda Google Calendar não configurada no servidor (variáveis de ambiente ausentes).",
+        )
+
+    try:
+        info = json.loads(cred_raw)
+        if not isinstance(info, dict):
+            return None, None, "Formato inválido em GOOGLE_CALENDAR_CREDENTIALS_JSON."
+        if isinstance(info.get("private_key"), str):
+            info["private_key"] = info["private_key"].replace("\\n", "\n")
+        credenciais = service_account.Credentials.from_service_account_info(
+            info,
+            scopes=GOOGLE_CALENDAR_SCOPES,
+        )
+        servico = build_google_service(
+            "calendar",
+            "v3",
+            credentials=credenciais,
+            cache_discovery=False,
+        )
+        return servico, calendar_id, None
+    except Exception as e:
+        return (
+            None,
+            None,
+            f"Não foi possível autenticar no Google Calendar: {e}",
+        )
+
+
+def _consultar_agenda_sync(data_inicio: str = "", dias: int = 3) -> dict:
+    servico, calendar_id, erro = _obter_servico_calendar()
+    if erro or servico is None or not calendar_id:
+        return {
+            "status": "erro",
+            "mensagem": erro or "Agenda indisponível no momento.",
+            "eventos": [],
+        }
+
+    agora_sp = datetime.now(FUSO_SP)
+    data_texto = (data_inicio or "").strip()[:10]
+    if data_texto:
+        try:
+            data_base = datetime.strptime(data_texto, "%Y-%m-%d").replace(tzinfo=FUSO_SP)
+        except ValueError:
+            return {
+                "status": "erro",
+                "mensagem": "Data inicial inválida. Use o formato YYYY-MM-DD.",
+                "eventos": [],
+            }
+    else:
+        data_base = agora_sp.replace(hour=0, minute=0, second=0, microsecond=0)
+
+    try:
+        dias_validos = int(dias) if dias is not None else 3
+    except (TypeError, ValueError):
+        dias_validos = 3
+    dias_validos = max(1, min(dias_validos, 31))
+    fim_dt = data_base + timedelta(days=dias_validos)
+
+    resposta = (
+        servico.events()
+        .list(
+            calendarId=calendar_id,
+            timeMin=data_base.isoformat(),
+            timeMax=fim_dt.isoformat(),
+            singleEvents=True,
+            orderBy="startTime",
+            timeZone="America/Sao_Paulo",
+        )
+        .execute()
+    )
+    itens = resposta.get("items", []) or []
+    eventos = []
+    for item in itens:
+        start_obj = item.get("start") or {}
+        end_obj = item.get("end") or {}
+        if start_obj.get("dateTime"):
+            inicio_dt = _parse_timestamp_sp(start_obj.get("dateTime"))
+            fim_item_dt = _parse_timestamp_sp(end_obj.get("dateTime"))
+            data_ev = inicio_dt.strftime("%Y-%m-%d") if inicio_dt else start_obj.get("dateTime", "")[:10]
+            inicio_ev = inicio_dt.strftime("%H:%M") if inicio_dt else start_obj.get("dateTime", "")
+            fim_ev = fim_item_dt.strftime("%H:%M") if fim_item_dt else end_obj.get("dateTime", "")
+        else:
+            data_ev = start_obj.get("date", "")
+            inicio_ev = "dia inteiro"
+            fim_ev = end_obj.get("date", "")
+
+        eventos.append(
+            {
+                "titulo": item.get("summary") or "(Sem título)",
+                "data": data_ev,
+                "inicio": inicio_ev,
+                "fim": fim_ev,
+                "descricao": (item.get("description") or "").strip(),
+            }
+        )
+
+    return {
+        "status": "ok",
+        "data_inicio": data_base.strftime("%Y-%m-%d"),
+        "dias": dias_validos,
+        "total": len(eventos),
+        "eventos": eventos,
+    }
+
+
+async def consultar_agenda_voz(data_inicio: str = "", dias: int | None = 3) -> dict:
+    try:
+        resultado = await asyncio.to_thread(_consultar_agenda_sync, data_inicio, dias)
+    except Exception as e:
+        resultado = {
+            "status": "erro",
+            "mensagem": f"Erro ao consultar a agenda: {e}",
+            "eventos": [],
+        }
+
+    if resultado.get("status") == "ok":
+        print(
+            f"📅 [Agenda] Consulta ({resultado['data_inicio']}, +{resultado['dias']}d): "
+            f"{resultado['total']} evento(s) encontrado(s).",
+            flush=True,
+        )
+    else:
+        print(f"📅 [Agenda] Falha na consulta: {resultado.get('mensagem')}", flush=True)
+    return resultado
+
+
+def _criar_evento_agenda_sync(
+    titulo: str,
+    data_hora_inicio: str,
+    duracao_minutos: int = 60,
+    descricao: str = "",
+) -> dict:
+    servico, calendar_id, erro = _obter_servico_calendar()
+    if erro or servico is None or not calendar_id:
+        return {
+            "status": "erro",
+            "criado": False,
+            "mensagem": erro or "Agenda indisponível no momento.",
+        }
+
+    titulo_limpo = (titulo or "").strip()
+    if not titulo_limpo:
+        return {
+            "status": "erro",
+            "criado": False,
+            "mensagem": "Título do evento é obrigatório.",
+        }
+
+    inicio_raw = (data_hora_inicio or "").strip()
+    if inicio_raw.endswith("Z"):
+        inicio_raw = inicio_raw[:-1] + "+00:00"
+    try:
+        inicio_dt = datetime.fromisoformat(inicio_raw)
+    except ValueError:
+        return {
+            "status": "erro",
+            "criado": False,
+            "mensagem": "Data/hora de início inválida. Use ISO 8601 (ex.: 2026-12-04T14:00:00-03:00).",
+        }
+    if inicio_dt.tzinfo is None:
+        inicio_dt = inicio_dt.replace(tzinfo=FUSO_SP)
+    else:
+        inicio_dt = inicio_dt.astimezone(FUSO_SP)
+
+    try:
+        duracao_valida = int(duracao_minutos) if duracao_minutos is not None else 60
+    except (TypeError, ValueError):
+        duracao_valida = 60
+    duracao_valida = max(5, min(duracao_valida, 1440))
+    fim_dt = inicio_dt + timedelta(minutes=duracao_valida)
+
+    corpo_evento = {
+        "summary": titulo_limpo,
+        "start": {
+            "dateTime": inicio_dt.isoformat(),
+            "timeZone": "America/Sao_Paulo",
+        },
+        "end": {
+            "dateTime": fim_dt.isoformat(),
+            "timeZone": "America/Sao_Paulo",
+        },
+    }
+    descricao_limpa = (descricao or "").strip()
+    if descricao_limpa:
+        corpo_evento["description"] = descricao_limpa
+
+    criado = (
+        servico.events()
+        .insert(calendarId=calendar_id, body=corpo_evento)
+        .execute()
+    )
+    return {
+        "status": "ok",
+        "criado": True,
+        "id": criado.get("id"),
+        "titulo": titulo_limpo,
+        "data": inicio_dt.strftime("%Y-%m-%d"),
+        "inicio": inicio_dt.strftime("%H:%M"),
+        "fim": fim_dt.strftime("%H:%M"),
+        "duracao_minutos": duracao_valida,
+    }
+
+
+async def criar_evento_agenda_voz(
+    titulo: str,
+    data_hora_inicio: str,
+    duracao_minutos: int | None = 60,
+    descricao: str = "",
+) -> dict:
+    try:
+        resultado = await asyncio.to_thread(
+            _criar_evento_agenda_sync,
+            titulo,
+            data_hora_inicio,
+            duracao_minutos,
+            descricao,
+        )
+    except Exception as e:
+        resultado = {
+            "status": "erro",
+            "criado": False,
+            "mensagem": f"Erro ao criar evento na agenda: {e}",
+        }
+
+    if resultado.get("criado"):
+        print(
+            f"📅 [Agenda] Evento criado: '{resultado['titulo']}' em "
+            f"{resultado['data']} ({resultado['inicio']}–{resultado['fim']}).",
+            flush=True,
+        )
+    else:
+        print(f"📅 [Agenda] Falha ao criar evento: {resultado.get('mensagem')}", flush=True)
+    return resultado
 
 
 async def obter_contexto_abertura():
@@ -1076,6 +1382,10 @@ MEMÓRIA INSTANTÂNEA POR VOZ:
 BUSCA EM TEMPO REAL NA WEB:
 - Você pode consultar informações atualizadas na web em tempo real (como clima, notícias do dia, horários, resultados ou fatos recentes) sempre que o assunto pedir ou o Fabio perguntar algo atual.
 - Responda de forma conversacional, direta e natural, integrando a informação à sua fala sem listar links, sem citar URLs e sem soar como leitura de resultado de busca.
+
+AGENDA E GOOGLE CALENDAR:
+- Você tem acesso direto à agenda do Fabio pelo Google Calendar: pode consultar compromissos usando `consultar_agenda` e marcar novos eventos por voz usando `criar_evento_agenda`.
+- Use a data e hora do contexto temporal atual para calcular corretamente datas e horários no fuso `America/Sao_Paulo` (`-03:00`). Ao agendar algo, confirme naturalmente em voz alta o título, o dia e o horário marcados, sem mencionar termos técnicos como API, função ou ferramenta.
 """
 
 @app.websocket("/ws/audio")
@@ -1312,6 +1622,18 @@ async def websocket_audio_endpoint(websocket: WebSocket):
                                             notas_voz_sessao.append(
                                                 f"[{resultado.get('categoria', 'fato_pessoal')}] {resultado['conteudo']}"
                                             )
+                                    elif fc.name == "consultar_agenda":
+                                        resultado = await consultar_agenda_voz(
+                                            args.get("data_inicio", ""),
+                                            args.get("dias", 3),
+                                        )
+                                    elif fc.name == "criar_evento_agenda":
+                                        resultado = await criar_evento_agenda_voz(
+                                            args.get("titulo", ""),
+                                            args.get("data_hora_inicio", ""),
+                                            args.get("duracao_minutos", 60),
+                                            args.get("descricao", ""),
+                                        )
                                     else:
                                         resultado = {
                                             "status": "erro",
