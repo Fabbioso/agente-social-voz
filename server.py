@@ -1407,6 +1407,22 @@ async def websocket_audio_endpoint(websocket: WebSocket):
     fabio_turno_salvo = False
     fabio_transcricao_buffer = []
     notas_voz_sessao: list[str] = []
+    estado_ui_atual: str | None = None
+    busca_em_andamento = False
+    busca_notificada_turno = False
+
+    async def enviar_evento_ui(payload: dict):
+        try:
+            await websocket.send_text(json.dumps(payload, ensure_ascii=False))
+        except Exception:
+            pass
+
+    async def enviar_estado_ui(valor: str, forcar: bool = False):
+        nonlocal estado_ui_atual
+        if not forcar and estado_ui_atual == valor:
+            return
+        estado_ui_atual = valor
+        await enviar_evento_ui({"type": "state", "value": valor})
 
     try:
         agora_sp = datetime.now(FUSO_SP)
@@ -1510,6 +1526,7 @@ async def websocket_audio_endpoint(websocket: WebSocket):
 
         async with client.aio.live.connect(model=MODEL_ID, config=config_live) as session:
             print("🤖 [Gemini] Sessão Live conectada com sucesso.")
+            await enviar_estado_ui("listening", forcar=True)
             prompt_abertura = (
                 f"[SISTEMA: Conexão aberta. O Fabio acabou de entrar ({periodo_dia}, tempo desde o último contato: {intervalo_str}). "
                 f"Contexto recente disponível: {contexto_abertura or 'nenhum contexto recente disponível'}. "
@@ -1611,40 +1628,51 @@ async def websocket_audio_endpoint(websocket: WebSocket):
                 nonlocal inicio_fala_sofia, interrupcao_confirmada
                 nonlocal buffer_sofia, buffer_sofia_partes
                 nonlocal fabio_turno_salvo, fabio_transcricao_buffer
+                nonlocal estado_ui_atual, busca_em_andamento, busca_notificada_turno
                 try:
                     while True:
                         async for response in session.receive():
                             tool_call = getattr(response, "tool_call", None)
                             if tool_call is not None and getattr(tool_call, "function_calls", None):
+                                await enviar_estado_ui("thinking")
                                 function_responses = []
                                 for fc in tool_call.function_calls:
                                     args = fc.args if isinstance(fc.args, dict) else {}
-                                    if fc.name == "salvar_nota_memoria":
-                                        resultado = await salvar_nota_memoria_voz(
-                                            args.get("conteudo", ""),
-                                            args.get("categoria", ""),
-                                        )
-                                        if resultado.get("salvo") and resultado.get("conteudo"):
-                                            notas_voz_sessao.append(
-                                                f"[{resultado.get('categoria', 'fato_pessoal')}] {resultado['conteudo']}"
+                                    nome_tool = getattr(fc, "name", "") or "ferramenta"
+                                    await enviar_evento_ui(
+                                        {"type": "tool", "name": nome_tool, "status": "start"}
+                                    )
+                                    try:
+                                        if fc.name == "salvar_nota_memoria":
+                                            resultado = await salvar_nota_memoria_voz(
+                                                args.get("conteudo", ""),
+                                                args.get("categoria", ""),
                                             )
-                                    elif fc.name == "consultar_agenda":
-                                        resultado = await consultar_agenda_voz(
-                                            args.get("data_inicio", ""),
-                                            args.get("dias", 3),
+                                            if resultado.get("salvo") and resultado.get("conteudo"):
+                                                notas_voz_sessao.append(
+                                                    f"[{resultado.get('categoria', 'fato_pessoal')}] {resultado['conteudo']}"
+                                                )
+                                        elif fc.name == "consultar_agenda":
+                                            resultado = await consultar_agenda_voz(
+                                                args.get("data_inicio", ""),
+                                                args.get("dias", 3),
+                                            )
+                                        elif fc.name == "criar_evento_agenda":
+                                            resultado = await criar_evento_agenda_voz(
+                                                args.get("titulo", ""),
+                                                args.get("data_hora_inicio", ""),
+                                                args.get("duracao_minutos", 60),
+                                                args.get("descricao", ""),
+                                            )
+                                        else:
+                                            resultado = {
+                                                "status": "erro",
+                                                "mensagem": f"Ferramenta desconhecida: {fc.name}",
+                                            }
+                                    finally:
+                                        await enviar_evento_ui(
+                                            {"type": "tool", "name": nome_tool, "status": "done"}
                                         )
-                                    elif fc.name == "criar_evento_agenda":
-                                        resultado = await criar_evento_agenda_voz(
-                                            args.get("titulo", ""),
-                                            args.get("data_hora_inicio", ""),
-                                            args.get("duracao_minutos", 60),
-                                            args.get("descricao", ""),
-                                        )
-                                    else:
-                                        resultado = {
-                                            "status": "erro",
-                                            "mensagem": f"Ferramenta desconhecida: {fc.name}",
-                                        }
                                     function_responses.append(
                                         types.FunctionResponse(
                                             id=fc.id,
@@ -1659,6 +1687,16 @@ async def websocket_audio_endpoint(websocket: WebSocket):
 
                             server_content = response.server_content
                             if server_content is not None:
+                                grounding_meta = getattr(server_content, "grounding_metadata", None)
+                                if grounding_meta is not None and not busca_notificada_turno:
+                                    busca_notificada_turno = True
+                                    busca_em_andamento = True
+                                    if estado_ui_atual != "speaking":
+                                        await enviar_estado_ui("thinking")
+                                    await enviar_evento_ui(
+                                        {"type": "tool", "name": "google_search", "status": "start"}
+                                    )
+
                                 if (
                                     hasattr(server_content, "input_transcription")
                                     and server_content.input_transcription
@@ -1682,6 +1720,8 @@ async def websocket_audio_endpoint(websocket: WebSocket):
                                 model_turn = server_content.model_turn
                                 if model_turn is not None:
                                     for part in model_turn.parts:
+                                        if getattr(part, "thought", False) and estado_ui_atual != "speaking":
+                                            await enviar_estado_ui("thinking")
                                         if part.text and not getattr(part, "thought", False):
                                             buffer_sofia_partes += part.text
 
@@ -1699,6 +1739,13 @@ async def websocket_audio_endpoint(websocket: WebSocket):
                                         interrupcao_confirmada = False
                                         print("⚡ [Sofia] Interrupção detectada! Cortando áudio no celular...", flush=True)
                                         await websocket.send_text("INTERRUPT")
+                                        if busca_em_andamento:
+                                            await enviar_evento_ui(
+                                                {"type": "tool", "name": "google_search", "status": "done"}
+                                            )
+                                            busca_em_andamento = False
+                                        busca_notificada_turno = False
+                                        await enviar_estado_ui("listening", forcar=True)
 
                                 if model_turn is not None:
                                     for part in model_turn.parts:
@@ -1707,12 +1754,25 @@ async def websocket_audio_endpoint(websocket: WebSocket):
                                                 inicio_fala_sofia = time.monotonic()
                                                 interrupcao_confirmada = False
                                             sofia_falando = True
+                                            if busca_em_andamento:
+                                                await enviar_evento_ui(
+                                                    {"type": "tool", "name": "google_search", "status": "done"}
+                                                )
+                                                busca_em_andamento = False
+                                            await enviar_estado_ui("speaking")
                                             await websocket.send_bytes(part.inline_data.data)
 
                                 if server_content.turn_complete:
                                     sofia_falando = False
                                     inicio_fala_sofia = None
                                     interrupcao_confirmada = False
+                                    if busca_em_andamento:
+                                        await enviar_evento_ui(
+                                            {"type": "tool", "name": "google_search", "status": "done"}
+                                        )
+                                        busca_em_andamento = False
+                                    busca_notificada_turno = False
+                                    await enviar_estado_ui("listening", forcar=True)
                                     if (
                                         not fabio_turno_salvo
                                         and fabio_transcricao_buffer

@@ -8,14 +8,18 @@
   <link rel="manifest" href="/static/manifest.json">
   <link rel="icon" type="image/svg+xml" href="/static/icon.svg">
   <link rel="apple-touch-icon" href="/static/icon.svg">
-  <meta name="theme-color" content="#08090d">
+  <meta name="theme-color" content="#0b0d12">
   <title>Sofia - Voz em Tempo Real</title>
   <style>
     :root {
       color-scheme: dark;
+      --bg-obsidian: #0b0d12;
       --text-primary: #f4f2f8;
-      --text-muted: #9895a3;
-      --surface: rgba(255, 255, 255, 0.055);
+      --text-muted: #9a97a6;
+      --surface: rgba(255, 255, 255, 0.048);
+      --border-subtle: rgba(255, 255, 255, 0.09);
+      --halo-scale: 1;
+      --halo-opacity: 0.42;
     }
 
     * { box-sizing: border-box; }
@@ -23,33 +27,126 @@
     body {
       height: 100vh;
       height: 100dvh;
-      min-height: 420px;
+      min-height: 460px;
       margin: 0;
-      padding: max(28px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
+      padding: max(18px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom));
       overflow: hidden;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: space-between;
       color: var(--text-primary);
-      background: #08090d;
+      background:
+        radial-gradient(circle at 50% 34%, rgba(99, 102, 241, 0.08), transparent 56%),
+        radial-gradient(circle at 50% 80%, rgba(232, 201, 155, 0.04), transparent 60%),
+        var(--bg-obsidian);
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       touch-action: manipulation;
     }
 
-    header { display: grid; justify-items: center; gap: 12px; }
-    h1 { margin: 0; font-size: 25px; line-height: 1.2; font-weight: 550; color: #fff; }
+    header {
+      width: min(100%, 400px);
+      display: grid;
+      justify-items: center;
+      gap: 8px;
+      z-index: 2;
+    }
+
+    .header-top {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 22px;
+      line-height: 1.15;
+      font-weight: 560;
+      letter-spacing: -0.01em;
+      color: #fff;
+    }
+
+    .top-toolbar {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .pill-control {
+      height: 30px;
+      padding: 0 10px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      border: 1px solid var(--border-subtle);
+      border-radius: 9999px;
+      background: var(--surface);
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 500;
+      letter-spacing: 0.01em;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      transition: border-color 180ms ease, color 180ms ease, background 180ms ease;
+    }
+
+    button.pill-control {
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    button.pill-control:hover {
+      border-color: rgba(255, 255, 255, 0.18);
+      color: var(--text-primary);
+    }
+
+    button.pill-control:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    button.pill-control[data-active="minimal"] {
+      color: #e8c99b;
+      border-color: rgba(232, 201, 155, 0.28);
+    }
+
+    .voice-select {
+      appearance: none;
+      -webkit-appearance: none;
+      max-width: 122px;
+      padding-right: 22px;
+      cursor: pointer;
+      background-image:
+        linear-gradient(45deg, transparent 50%, rgba(244, 242, 248, 0.65) 50%),
+        linear-gradient(135deg, rgba(244, 242, 248, 0.65) 50%, transparent 50%);
+      background-position:
+        calc(100% - 13px) 12px,
+        calc(100% - 9px) 12px;
+      background-size: 4px 4px, 4px 4px;
+      background-repeat: no-repeat;
+    }
+
+    .voice-select option {
+      background: #141720;
+      color: #f4f2f8;
+    }
 
     #status {
-      min-height: 30px;
+      min-height: 28px;
       margin: 0;
-      padding: 6px 12px;
+      padding: 5px 12px;
       display: inline-flex;
       align-items: center;
       gap: 8px;
       border: 1px solid rgba(255, 255, 255, 0.08);
       border-radius: 9999px;
-      background: rgba(255, 255, 255, 0.045);
+      background: rgba(255, 255, 255, 0.042);
       color: var(--text-muted);
       font-size: 12px;
       font-weight: 500;
@@ -66,60 +163,201 @@
       border-radius: 50%;
       background: #74717d;
       box-shadow: 0 0 8px rgba(116, 113, 125, 0.35);
+      transition: background 180ms ease, box-shadow 180ms ease;
     }
     #status[data-state="connecting"]::before { background: #f5b942; box-shadow: 0 0 10px rgba(245, 185, 66, 0.7); }
+    #status[data-state="listening"]::before,
     #status[data-state="ready"]::before { background: #34d399; box-shadow: 0 0 11px rgba(52, 211, 153, 0.8); }
+    #status[data-state="thinking"]::before {
+      background: #e8c99b;
+      box-shadow: 0 0 12px rgba(232, 201, 155, 0.85);
+      animation: status-pulse 1.35s ease-in-out infinite;
+    }
+    #status[data-state="calendar"]::before {
+      background: #93c5fd;
+      box-shadow: 0 0 12px rgba(147, 197, 253, 0.85);
+      animation: status-pulse 1.15s ease-in-out infinite;
+    }
     #status[data-state="speaking"]::before {
       background: #c4a7ff;
       box-shadow: 0 0 12px rgba(196, 167, 255, 0.9);
-      animation: status-pulse 1.2s ease-in-out infinite;
+      animation: status-pulse 1.1s ease-in-out infinite;
     }
 
-    .orb-container {
+    .stage-container {
+      position: relative;
       min-height: 0;
+      width: 100%;
       flex: 1;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 24px;
+      gap: 12px;
+      padding: 6px 0;
     }
-    .orb {
-      width: 160px;
-      height: 160px;
-      flex: 0 0 160px;
+
+    .avatar-stage {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .avatar-stage[hidden],
+    .minimal-stage[hidden] {
+      display: none;
+    }
+
+    .avatar-halo {
+      position: absolute;
+      inset: -14%;
       border-radius: 50%;
-      background: radial-gradient(circle at 35% 35%, #a5f3fc, #6366f1 45%, #3b82f6 75%, #1e1b4b 100%);
-      box-shadow: 0 0 45px rgba(99, 102, 241, 0.45), 0 0 90px rgba(59, 130, 246, 0.25);
+      background:
+        radial-gradient(circle at 38% 36%, rgba(129, 140, 248, 0.56), transparent 62%),
+        radial-gradient(circle at 64% 66%, rgba(232, 201, 155, 0.42), transparent 65%);
+      filter: blur(36px);
+      opacity: var(--halo-opacity);
+      transform: scale(var(--halo-scale));
+      transition: opacity 160ms ease-out, transform 90ms ease-out, filter 240ms ease;
+      pointer-events: none;
+      z-index: 0;
+      will-change: transform, opacity;
+    }
+
+    .avatar-stage[data-state="thinking"] .avatar-halo,
+    .avatar-stage[data-state="calendar"] .avatar-halo {
+      background:
+        radial-gradient(circle at 42% 38%, rgba(232, 201, 155, 0.58), transparent 62%),
+        radial-gradient(circle at 62% 64%, rgba(99, 102, 241, 0.48), transparent 65%);
+    }
+
+    .avatar-frame {
+      position: relative;
+      width: min(68vw, 270px);
+      height: min(44dvh, 360px);
+      max-height: 100%;
+      aspect-ratio: 3 / 4;
+      border-radius: 26px;
+      overflow: hidden;
+      background: #0d1017;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow:
+        0 20px 55px rgba(0, 0, 0, 0.65),
+        inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      z-index: 1;
+      animation: avatar-breathe 4.8s ease-in-out infinite;
+      transform-origin: center 75%;
+      will-change: transform;
+    }
+
+    .avatar-frame::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 50% 42%, transparent 56%, rgba(11, 13, 18, 0.58) 100%);
+      pointer-events: none;
+      z-index: 8;
+    }
+
+    .avatar-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+      pointer-events: none;
+      user-select: none;
+      -webkit-user-drag: none;
+      opacity: 0;
+      will-change: opacity;
+    }
+
+    #avatarIdle {
+      opacity: 1;
+      z-index: 1;
+    }
+
+    #avatarTalkHalf {
+      z-index: 2;
+      transition: opacity 75ms ease-out;
+    }
+
+    #avatarTalkOpen {
+      z-index: 3;
+      transition: opacity 75ms ease-out;
+    }
+
+    #avatarBlink {
+      z-index: 4;
+      transition: opacity 65ms ease-out;
+    }
+
+    #avatarThinking {
+      z-index: 5;
+      transition: opacity 160ms ease-out;
+    }
+
+    .avatar-layer.is-active {
+      opacity: 1;
+    }
+
+    .minimal-stage {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+    }
+
+    .orb {
+      width: 152px;
+      height: 152px;
+      flex: 0 0 152px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #e8c99b 0%, #818cf8 42%, #4f46e5 74%, #17153b 100%);
+      box-shadow: 0 0 42px rgba(99, 102, 241, 0.42), 0 0 84px rgba(232, 201, 155, 0.18);
       transition: transform 0.08s ease-out, box-shadow 0.15s ease;
       animation: orb-breathe 4s ease-in-out infinite;
       will-change: transform, box-shadow;
     }
     .orb.listening {
-      box-shadow: 0 0 45px rgba(99, 102, 241, 0.5), 0 0 90px rgba(59, 130, 246, 0.3);
+      box-shadow: 0 0 45px rgba(99, 102, 241, 0.5), 0 0 90px rgba(232, 201, 155, 0.22);
+    }
+    .orb.thinking {
+      box-shadow: 0 0 48px rgba(232, 201, 155, 0.45), 0 0 88px rgba(99, 102, 241, 0.32);
     }
     .orb.speaking {
       animation: none;
     }
-    #orb-caption {
+
+    #stageCaption {
       min-height: 20px;
       margin: 0;
+      padding: 4px 12px;
+      border-radius: 9999px;
       color: var(--text-muted);
       font-size: 13px;
       font-weight: 500;
       letter-spacing: 0.02em;
+      text-align: center;
       transition: color 180ms ease, opacity 180ms ease;
     }
-    #orb-caption[data-state="speaking"] { color: #c4b5fd; }
+    #stageCaption[data-state="listening"] { color: #a7f3d0; }
+    #stageCaption[data-state="thinking"] { color: #e8c99b; }
+    #stageCaption[data-state="calendar"] { color: #bfdbfe; }
+    #stageCaption[data-state="speaking"] { color: #c4b5fd; }
 
     .controls {
       width: min(100%, 360px);
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 16px;
-      padding-bottom: 4px;
+      gap: 12px;
+      padding-bottom: 2px;
+      z-index: 2;
     }
+
     .mode-switch {
       width: 100%;
       padding: 4px;
@@ -138,7 +376,7 @@
       position: relative;
       flex: 1;
       min-width: 0;
-      padding: 11px 8px;
+      padding: 10px 8px;
       border-radius: 9999px;
       text-align: center;
       cursor: pointer;
@@ -159,8 +397,8 @@
 
     .btn {
       width: 100%;
-      min-height: 56px;
-      padding: 16px 24px;
+      min-height: 54px;
+      padding: 14px 24px;
       border: 1px solid transparent;
       border-radius: 9999px;
       color: #fff;
@@ -179,8 +417,8 @@
     }
     .btn-connect:hover { filter: brightness(1.08); box-shadow: 0 10px 34px rgba(28, 166, 136, 0.3); }
     .btn-connect.is-connected {
-      width: 56px;
-      min-height: 56px;
+      width: 54px;
+      min-height: 54px;
       padding: 0;
       border-radius: 50%;
       background: linear-gradient(110deg, #702f3e, #a33e4d 58%, #b84c57);
@@ -208,6 +446,10 @@
       box-shadow: 0 8px 26px rgba(179, 72, 85, 0.25);
     }
 
+    @keyframes avatar-breathe {
+      0%, 100% { transform: translateY(0) scale(1); }
+      50% { transform: translateY(-2.5px) scale(1.009); }
+    }
     @keyframes orb-breathe {
       0%, 100% { transform: scale(0.96); }
       50% { transform: scale(1.04); }
@@ -217,22 +459,65 @@
       50% { opacity: 1; transform: scale(1.15); }
     }
 
-    @media (max-height: 620px) {
-      body { padding-top: max(16px, env(safe-area-inset-top)); padding-bottom: max(14px, env(safe-area-inset-bottom)); }
+    @media (prefers-reduced-motion: reduce) {
+      .avatar-frame, .orb { animation: none; }
+      .avatar-layer { transition: none; }
+    }
+
+    @media (max-height: 680px) {
+      .avatar-frame { height: min(39dvh, 300px); width: min(60vw, 225px); }
       .controls { gap: 10px; }
+    }
+
+    @media (max-height: 580px) {
+      body { padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+      .avatar-frame { height: min(34dvh, 230px); width: min(52vw, 172px); border-radius: 20px; }
+      .orb { width: 120px; height: 120px; flex-basis: 120px; }
+      .btn { min-height: 48px; padding: 12px 20px; }
+      .btn-connect.is-connected { width: 48px; min-height: 48px; }
     }
   </style>
 </head>
 <body>
   <header>
-    <h1>Sofia</h1>
+    <div class="header-top">
+      <h1>Sofia</h1>
+      <div class="top-toolbar">
+        <select id="voiceSelect" class="pill-control voice-select" aria-label="Selecionar voz da Sofia" title="Voz da Sofia">
+          <option value="">Voz: Padrão</option>
+          <option value="Kore">Kore</option>
+          <option value="Erinome">Erinome</option>
+          <option value="Aoede">Aoede</option>
+          <option value="Leda">Leda</option>
+          <option value="Despina">Despina</option>
+          <option value="Tova">Tova</option>
+        </select>
+        <button id="btnToggleView" type="button" class="pill-control" aria-pressed="false" title="Alternar entre Avatar 2D e Modo Minimalista">
+          Avatar 2D
+        </button>
+      </div>
+    </div>
     <p id="status" data-state="disconnected">Desconectado</p>
   </header>
 
-  <div class="orb-container">
-    <div id="orb" class="orb"></div>
-    <p id="orb-caption" data-state="idle">Toque para conversar</p>
-  </div>
+  <main class="stage-container">
+    <div id="avatarStage" class="avatar-stage" data-state="idle">
+      <div id="avatarHalo" class="avatar-halo"></div>
+      <div class="avatar-frame">
+        <img id="avatarIdle" class="avatar-layer is-active" src="/static/avatar/sofia_idle.png" alt="Sofia" decoding="async">
+        <img id="avatarTalkHalf" class="avatar-layer" alt="" aria-hidden="true" decoding="async">
+        <img id="avatarTalkOpen" class="avatar-layer" src="/static/avatar/sofia_talk_open.png" alt="" aria-hidden="true" decoding="async">
+        <img id="avatarBlink" class="avatar-layer" src="/static/avatar/sofia_blink.png" alt="" aria-hidden="true" decoding="async">
+        <img id="avatarThinking" class="avatar-layer" alt="" aria-hidden="true" decoding="async">
+      </div>
+    </div>
+
+    <div id="minimalStage" class="minimal-stage" hidden>
+      <div id="orb" class="orb"></div>
+    </div>
+
+    <p id="stageCaption" data-state="idle">Toque para conversar</p>
+  </main>
 
   <div class="controls">
     <div class="mode-switch">
@@ -244,14 +529,17 @@
   </div>
 
   <script>
-    const cacheVersion = '3';
+    const cacheVersion = '4';
     if ('caches' in window && localStorage.getItem('sofiaCacheVersion') !== cacheVersion) {
       caches.keys()
         .then(cacheNames => Promise.all(cacheNames.map(cacheName => caches.delete(cacheName))))
         .then(() => localStorage.setItem('sofiaCacheVersion', cacheVersion));
     }
 
-    let ws, audioCtx, audioAnalyser, frequencyData, micStream, processor;
+    const DISPLAY_MODE_KEY = 'sofiaDisplayMode';
+    const VOICE_PREF_KEY = 'sofiaVoicePreference';
+
+    let ws, audioCtx, audioAnalyser, frequencyData, timeDomainData, micStream, processor;
     let micCtx = null, micSource = null, keepaliveInterval = null, desconexaoManual = false;
     let isPttActive = false;
     let isAiPlaying = false;
@@ -260,49 +548,387 @@
     let activeSources = [];
     let wakeLock = null;
 
+    let displayMode = localStorage.getItem(DISPLAY_MODE_KEY) === 'minimal' ? 'minimal' : 'avatar';
+    let avatarAvailable = true;
+    const avatarAssets = {
+      idle: false,
+      talkOpen: false,
+      blink: false,
+      talkHalf: false,
+      thinking: false,
+    };
+
+    let serverState = 'idle'; // 'idle' | 'connecting' | 'listening' | 'thinking' | 'speaking'
+    let activeTools = new Set();
+    let visualState = 'idle'; // 'idle' | 'connecting' | 'listening' | 'thinking' | 'calendar' | 'speaking'
+    let mouthState = 'closed'; // 'closed' | 'half' | 'open'
+    let lastMouthChangeAt = 0;
+    let smoothedRms = 0;
+    let isBlinking = false;
+    let blinkScheduleTimer = null;
+    let blinkDurationTimer = null;
+    let captionOverrideTimer = null;
+
+    const orb = document.getElementById('orb');
+    const stageCaption = document.getElementById('stageCaption');
+    const statusText = document.getElementById('status');
+    const btnConnect = document.getElementById('btnConnect');
+    const btnPtt = document.getElementById('btnPtt');
+    const modeRadios = document.querySelectorAll('input[name="mode"]');
+    const avatarStage = document.getElementById('avatarStage');
+    const minimalStage = document.getElementById('minimalStage');
+    const btnToggleView = document.getElementById('btnToggleView');
+    const voiceSelect = document.getElementById('voiceSelect');
+
+    const avatarIdle = document.getElementById('avatarIdle');
+    const avatarTalkHalf = document.getElementById('avatarTalkHalf');
+    const avatarTalkOpen = document.getElementById('avatarTalkOpen');
+    const avatarBlink = document.getElementById('avatarBlink');
+    const avatarThinking = document.getElementById('avatarThinking');
+
+    btnConnect.setAttribute('aria-label', 'Conectar à Sofia');
+
+    function setActiveVoiceFromUrlOrStorage() {
+      const params = new URLSearchParams(window.location.search);
+      const urlVoice = (params.get('voice') || '').trim();
+      const savedVoice = (localStorage.getItem(VOICE_PREF_KEY) || '').trim();
+      const initialVoice = urlVoice || savedVoice;
+      if (!initialVoice) {
+        voiceSelect.value = '';
+        return;
+      }
+      const hasOption = Array.from(voiceSelect.options).some(opt => opt.value === initialVoice);
+      if (!hasOption) {
+        const extra = document.createElement('option');
+        extra.value = initialVoice;
+        extra.textContent = initialVoice;
+        voiceSelect.appendChild(extra);
+      }
+      voiceSelect.value = initialVoice;
+    }
+
+    function getSelectedVoice() {
+      const urlVoice = (new URLSearchParams(window.location.search).get('voice') || '').trim();
+      return (voiceSelect.value || urlVoice || '').trim();
+    }
+
+    voiceSelect.addEventListener('change', () => {
+      const chosen = voiceSelect.value.trim();
+      if (chosen) {
+        localStorage.setItem(VOICE_PREF_KEY, chosen);
+      } else {
+        localStorage.removeItem(VOICE_PREF_KEY);
+      }
+      const url = new URL(window.location.href);
+      if (chosen) {
+        url.searchParams.set('voice', chosen);
+      } else {
+        url.searchParams.delete('voice');
+      }
+      window.history.replaceState({}, '', url.toString());
+
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        showTemporaryCaption('Voz aplicada na próxima conexão', 2400);
+      }
+    });
+
+    function showTemporaryCaption(text, ms) {
+      if (captionOverrideTimer) clearTimeout(captionOverrideTimer);
+      stageCaption.innerText = text;
+      captionOverrideTimer = setTimeout(() => {
+        captionOverrideTimer = null;
+        applyVisualStateUI();
+      }, ms);
+    }
+
+    function applyDisplayMode() {
+      const useAvatar = avatarAvailable && displayMode === 'avatar';
+      avatarStage.hidden = !useAvatar;
+      minimalStage.hidden = useAvatar;
+
+      if (!avatarAvailable) {
+        btnToggleView.textContent = 'Minimalista (auto)';
+        btnToggleView.dataset.active = 'minimal';
+        btnToggleView.setAttribute('aria-pressed', 'true');
+        btnToggleView.disabled = true;
+      } else if (useAvatar) {
+        btnToggleView.textContent = 'Avatar 2D';
+        btnToggleView.dataset.active = 'avatar';
+        btnToggleView.setAttribute('aria-pressed', 'false');
+        btnToggleView.disabled = false;
+      } else {
+        btnToggleView.textContent = 'Minimalista';
+        btnToggleView.dataset.active = 'minimal';
+        btnToggleView.setAttribute('aria-pressed', 'true');
+        btnToggleView.disabled = false;
+      }
+    }
+
+    btnToggleView.addEventListener('click', () => {
+      if (!avatarAvailable) return;
+      displayMode = displayMode === 'avatar' ? 'minimal' : 'avatar';
+      localStorage.setItem(DISPLAY_MODE_KEY, displayMode);
+      applyDisplayMode();
+    });
+
+    function decodeImageElement(img, url) {
+      return new Promise((resolve) => {
+        const finish = (ok) => {
+          if (ok && typeof img.decode === 'function') {
+            img.decode().catch(() => {}).finally(() => resolve(true));
+          } else {
+            resolve(ok);
+          }
+        };
+        if (img.src && img.complete) {
+          finish(img.naturalWidth > 0);
+          return;
+        }
+        img.addEventListener('load', () => finish(img.naturalWidth > 0), { once: true });
+        img.addEventListener('error', () => resolve(false), { once: true });
+        if (url) img.src = url;
+      });
+    }
+
+    async function preloadOptionalLayer(img, url) {
+      try {
+        const resp = await fetch(url, { method: 'HEAD', cache: 'no-cache' });
+        if (!resp.ok) return false;
+        return await decodeImageElement(img, url);
+      } catch (e) {
+        return false;
+      }
+    }
+
+    async function initAvatarAssets() {
+      const idleOk = await decodeImageElement(avatarIdle);
+      avatarAssets.idle = idleOk;
+      if (!idleOk) {
+        avatarAvailable = false;
+        applyDisplayMode();
+        return;
+      }
+
+      const [talkOpenOk, blinkOk, talkHalfOk, thinkingOk] = await Promise.all([
+        decodeImageElement(avatarTalkOpen),
+        decodeImageElement(avatarBlink),
+        preloadOptionalLayer(avatarTalkHalf, '/static/avatar/sofia_talk_half.png'),
+        preloadOptionalLayer(avatarThinking, '/static/avatar/sofia_thinking.png'),
+      ]);
+
+      avatarAssets.talkOpen = talkOpenOk;
+      avatarAssets.blink = blinkOk;
+      avatarAssets.talkHalf = talkHalfOk;
+      avatarAssets.thinking = thinkingOk;
+      applyDisplayMode();
+    }
+
+    function computeVisualState() {
+      if (isAiPlaying || serverState === 'speaking') return 'speaking';
+      if (activeTools.has('consultar_agenda') || activeTools.has('criar_evento_agenda')) return 'calendar';
+      if (activeTools.size > 0 || serverState === 'thinking') return 'thinking';
+      if (serverState === 'connecting') return 'connecting';
+      if (ws && ws.readyState === WebSocket.OPEN) return 'listening';
+      return 'idle';
+    }
+
+    function getStateLabel(state) {
+      if (state === 'speaking') return 'Falando';
+      if (state === 'calendar') return 'Consultando agenda...';
+      if (state === 'thinking') return 'Pensando...';
+      if (state === 'listening') return 'Escutando';
+      if (state === 'connecting') return 'Conectando...';
+      return 'Toque para conversar';
+    }
+
+    function applyVisualStateUI() {
+      const state = computeVisualState();
+      visualState = state;
+
+      avatarStage.dataset.state = state;
+      stageCaption.dataset.state = state;
+      if (!captionOverrideTimer) {
+        stageCaption.innerText = getStateLabel(state);
+      }
+
+      statusText.dataset.state = state === 'idle' ? 'disconnected' : state;
+      if (state === 'calendar') {
+        statusText.innerText = 'Consultando agenda...';
+      } else if (state === 'thinking') {
+        statusText.innerText = 'Pensando...';
+      } else if (state === 'speaking') {
+        statusText.innerText = 'Falando';
+      } else if (state === 'listening') {
+        statusText.innerText = 'Escutando';
+      }
+
+      orb.className = state === 'speaking' ? 'orb speaking'
+        : (state === 'thinking' || state === 'calendar') ? 'orb thinking'
+        : state === 'listening' ? 'orb listening'
+        : 'orb';
+
+      if (avatarAssets.thinking) {
+        const showThinking = (state === 'thinking' || state === 'calendar') && !isAiPlaying;
+        avatarThinking.classList.toggle('is-active', showThinking);
+        if (showThinking && isBlinking) stopBlinkNow();
+      }
+
+      if (state !== 'speaking') {
+        setMouthState('closed', true);
+      }
+    }
+
+    function setMouthState(nextState, immediate = false) {
+      let target = nextState;
+      if (target === 'half' && !avatarAssets.talkHalf) {
+        target = 'open';
+      }
+      if (target === 'open' && !avatarAssets.talkOpen) {
+        target = 'closed';
+      }
+      if (mouthState === target) return;
+      const now = performance.now();
+      if (!immediate && now - lastMouthChangeAt < 65) return;
+      lastMouthChangeAt = now;
+      mouthState = target;
+
+      avatarTalkHalf.classList.toggle('is-active', target === 'half');
+      avatarTalkOpen.classList.toggle('is-active', target === 'open');
+    }
+
+    function stopBlinkNow() {
+      if (blinkDurationTimer) {
+        clearTimeout(blinkDurationTimer);
+        blinkDurationTimer = null;
+      }
+      isBlinking = false;
+      avatarBlink.classList.remove('is-active');
+    }
+
+    function canBlinkNow() {
+      if (!avatarAvailable || displayMode !== 'avatar' || !avatarAssets.blink) return false;
+      if (avatarAssets.thinking && avatarThinking.classList.contains('is-active')) return false;
+      if (isAiPlaying && (mouthState === 'open' || smoothedRms >= 0.06)) return false;
+      return true;
+    }
+
+    function scheduleNextBlink() {
+      if (blinkScheduleTimer) clearTimeout(blinkScheduleTimer);
+      const delayMs = 3200 + Math.random() * 3300;
+      blinkScheduleTimer = setTimeout(() => {
+        if (canBlinkNow() && !document.hidden) {
+          isBlinking = true;
+          avatarBlink.classList.add('is-active');
+          blinkDurationTimer = setTimeout(() => {
+            stopBlinkNow();
+            scheduleNextBlink();
+          }, 140);
+        } else {
+          scheduleNextBlink();
+        }
+      }, delayMs);
+    }
+
     function abortAudioQueue() {
       if (aiTurnTimeout) {
         clearTimeout(aiTurnTimeout);
         aiTurnTimeout = null;
       }
-      if (typeof activeSources !== 'undefined' && Array.isArray(activeSources)) {
+      if (Array.isArray(activeSources)) {
         activeSources.forEach(source => {
-          try { source.stop(); } catch(e) {}
+          try { source.stop(); } catch (e) {}
         });
         activeSources = [];
       }
       nextPlayTime = 0;
       isAiPlaying = false;
-      setOrbState(ws && ws.readyState === WebSocket.OPEN ? 'listening' : 'idle');
-      statusText.innerText = "Ouvindo...";
+      smoothedRms = 0;
+      setMouthState('closed', true);
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        serverState = 'listening';
+      } else {
+        serverState = 'idle';
+      }
+      applyVisualStateUI();
     }
 
-    function setOrbState(state) {
-      orb.className = state === 'speaking' ? 'orb speaking'
-        : state === 'listening' ? 'orb listening'
-        : 'orb';
-      orbCaption.dataset.state = state;
-      orbCaption.innerText = state === 'speaking' ? 'Sofia...'
-        : state === 'listening' ? 'Ouvindo...'
-        : 'Toque para conversar';
+    function computeTimeDomainRms() {
+      if (!audioAnalyser || !timeDomainData) return 0;
+      audioAnalyser.getByteTimeDomainData(timeDomainData);
+      let sumSquares = 0;
+      for (let i = 0; i < timeDomainData.length; i++) {
+        const sample = (timeDomainData[i] - 128) / 128;
+        sumSquares += sample * sample;
+      }
+      return Math.sqrt(sumSquares / timeDomainData.length);
     }
 
-    function animateOrb() {
-      requestAnimationFrame(animateOrb);
-      if (!audioAnalyser || !frequencyData || !isAiPlaying || orbCaption.dataset.state !== 'speaking') {
-        orb.style.removeProperty('transform');
-        orb.style.removeProperty('box-shadow');
-        return;
+    function animateVisuals() {
+      requestAnimationFrame(animateVisuals);
+
+      const hasAudioPlaying = Boolean(audioAnalyser && timeDomainData && isAiPlaying);
+      if (hasAudioPlaying) {
+        const rms = computeTimeDomainRms();
+        smoothedRms = rms > smoothedRms
+          ? smoothedRms * 0.45 + rms * 0.55
+          : smoothedRms * 0.72 + rms * 0.28;
+      } else {
+        smoothedRms *= 0.78;
+        if (smoothedRms < 0.002) smoothedRms = 0;
       }
 
-      audioAnalyser.getByteFrequencyData(frequencyData);
-      const average = frequencyData.reduce((sum, value) => sum + value, 0) / frequencyData.length;
-      const volumeNormalized = Math.min(1, average / 255);
-      const scale = 1 + volumeNormalized * 0.35;
-      const glow = 45 + volumeNormalized * 55;
-      const outerGlow = 90 + volumeNormalized * 70;
-      orb.style.transform = `scale(${scale})`;
-      orb.style.boxShadow = `0 0 ${glow}px rgba(99, 102, 241, ${0.45 + volumeNormalized * 0.35}), 0 0 ${outerGlow}px rgba(59, 130, 246, ${0.25 + volumeNormalized * 0.3})`;
+      const speakingEnergy = Math.min(1, smoothedRms * 5.2);
+
+      // Halo do Avatar 2D
+      if (avatarAvailable && displayMode === 'avatar') {
+        const baseOpacity = visualState === 'speaking' ? 0.44
+          : (visualState === 'thinking' || visualState === 'calendar') ? 0.52
+          : visualState === 'listening' ? 0.38
+          : 0.26;
+        const haloScale = 1 + speakingEnergy * 0.14;
+        const haloOpacity = Math.min(0.85, baseOpacity + speakingEnergy * 0.34);
+        avatarStage.style.setProperty('--halo-scale', haloScale.toFixed(3));
+        avatarStage.style.setProperty('--halo-opacity', haloOpacity.toFixed(3));
+
+        if (hasAudioPlaying && visualState === 'speaking') {
+          if (avatarAssets.talkHalf) {
+            if (smoothedRms >= 0.095) {
+              setMouthState('open');
+            } else if (smoothedRms >= 0.032) {
+              setMouthState('half');
+            } else if (smoothedRms < 0.024) {
+              setMouthState('closed');
+            }
+          } else {
+            if (smoothedRms >= 0.048) {
+              setMouthState('open');
+            } else if (smoothedRms < 0.028) {
+              setMouthState('closed');
+            }
+          }
+          if (isBlinking && (mouthState === 'open' || smoothedRms >= 0.06)) {
+            stopBlinkNow();
+          }
+        } else {
+          setMouthState('closed', true);
+        }
+      }
+
+      // Orbe do Modo Minimalista
+      if (displayMode === 'minimal' || !avatarAvailable) {
+        if (hasAudioPlaying && visualState === 'speaking') {
+          const scale = 1 + speakingEnergy * 0.34;
+          const glow = 42 + speakingEnergy * 52;
+          const outerGlow = 84 + speakingEnergy * 64;
+          orb.style.transform = `scale(${scale.toFixed(3)})`;
+          orb.style.boxShadow =
+            `0 0 ${glow.toFixed(1)}px rgba(99, 102, 241, ${(0.45 + speakingEnergy * 0.35).toFixed(2)}), ` +
+            `0 0 ${outerGlow.toFixed(1)}px rgba(232, 201, 155, ${(0.22 + speakingEnergy * 0.28).toFixed(2)})`;
+        } else {
+          orb.style.removeProperty('transform');
+          orb.style.removeProperty('box-shadow');
+        }
+      }
     }
 
     async function setWakeLock(active) {
@@ -325,25 +951,6 @@
       }
     }
 
-    const orb = document.getElementById('orb');
-    const orbCaption = document.getElementById('orb-caption');
-    const statusText = document.getElementById('status');
-    const btnConnect = document.getElementById('btnConnect');
-    const btnPtt = document.getElementById('btnPtt');
-    const modeRadios = document.querySelectorAll('input[name="mode"]');
-    btnConnect.setAttribute('aria-label', 'Conectar à Sofia');
-    requestAnimationFrame(animateOrb);
-
-    const statusObserver = new MutationObserver(() => {
-      const message = statusText.innerText.toLowerCase();
-      statusText.dataset.state = message.includes('falando') ? 'speaking'
-        : message.includes('conectando') || message.includes('inicializando') ? 'connecting'
-        : message.includes('desconectado') ? 'disconnected'
-        : message.includes('pront') || message.includes('ouvindo') || message.includes('conectado') ? 'ready'
-        : 'disconnected';
-    });
-    statusObserver.observe(statusText, { childList: true, characterData: true, subtree: true });
-
     function getSelectedMode() {
       return document.querySelector('input[name="mode"]:checked').value;
     }
@@ -353,6 +960,28 @@
         btnPtt.style.display = getSelectedMode() === 'ptt' ? 'block' : 'none';
       });
     });
+
+    function handleServerJsonMessage(rawText) {
+      let msg;
+      try {
+        msg = JSON.parse(rawText);
+      } catch (e) {
+        return;
+      }
+      if (!msg || typeof msg !== 'object') return;
+
+      if (msg.type === 'state' && typeof msg.value === 'string') {
+        serverState = msg.value;
+        applyVisualStateUI();
+      } else if (msg.type === 'tool' && typeof msg.name === 'string') {
+        if (msg.status === 'start') {
+          activeTools.add(msg.name);
+        } else if (msg.status === 'done') {
+          activeTools.delete(msg.name);
+        }
+        applyVisualStateUI();
+      }
+    }
 
     btnConnect.onclick = async () => {
       if (btnConnect.disabled) return;
@@ -365,17 +994,23 @@
       }
 
       desconexaoManual = false;
+      serverState = 'connecting';
+      activeTools.clear();
+      statusText.innerText = 'Conectando...';
+      applyVisualStateUI();
 
       try {
         audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
         await audioCtx.resume();
         audioAnalyser = audioCtx.createAnalyser();
-        audioAnalyser.fftSize = 64;
+        audioAnalyser.fftSize = 256;
+        audioAnalyser.smoothingTimeConstant = 0.45;
         frequencyData = new Uint8Array(audioAnalyser.frequencyBinCount);
+        timeDomainData = new Uint8Array(audioAnalyser.fftSize);
         audioAnalyser.connect(audioCtx.destination);
 
         const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-        const voiceParam = (new URLSearchParams(window.location.search).get('voice') || '').trim();
+        const voiceParam = getSelectedVoice();
         const wsUrl = voiceParam
           ? `${protocol}//${location.host}/ws/audio?voice=${encodeURIComponent(voiceParam)}`
           : `${protocol}//${location.host}/ws/audio`;
@@ -392,26 +1027,30 @@
 
           try {
             await setWakeLock(true);
-            statusText.innerText = "Conectado. Inicializando áudio...";
-            btnConnect.innerText = "Desconectar";
+            statusText.innerText = 'Inicializando áudio...';
+            btnConnect.innerText = 'Desconectar';
             btnConnect.setAttribute('aria-label', 'Encerrar chamada com a Sofia');
             btnConnect.classList.add('is-connected');
             await iniciarMicrofone();
-            setOrbState('listening');
+            if (serverState === 'connecting') serverState = 'listening';
+            applyVisualStateUI();
             btnConnect.disabled = false;
           } catch (error) {
             console.error('Não foi possível iniciar o microfone:', error);
-            statusText.innerText = "Não foi possível acessar o microfone";
+            statusText.innerText = 'Não foi possível acessar o microfone';
             ws.close();
           }
         };
 
         ws.onmessage = async (event) => {
           if (typeof event.data === 'string') {
+            if (event.data === 'PONG') return;
             if (event.data === 'INTERRUPT') {
               isAiPlaying = false;
               abortAudioQueue();
+              return;
             }
+            handleServerJsonMessage(event.data);
             return;
           }
 
@@ -423,8 +1062,8 @@
           if (!isAiPlaying) {
             isAiPlaying = true;
             nextPlayTime = audioCtx.currentTime + 0.08;
-            setOrbState('speaking');
-            statusText.innerText = "Sofia falando...";
+            serverState = 'speaking';
+            applyVisualStateUI();
           }
 
           const arrayBuffer = event.data;
@@ -451,8 +1090,8 @@
                 if (activeSources.length === 0) {
                   isAiPlaying = false;
                   nextPlayTime = 0;
-                  setOrbState(ws && ws.readyState === WebSocket.OPEN ? 'listening' : 'idle');
-                  statusText.innerText = "Ouvindo...";
+                  serverState = ws && ws.readyState === WebSocket.OPEN ? 'listening' : 'idle';
+                  applyVisualStateUI();
                 }
               }, 350);
             }
@@ -469,17 +1108,27 @@
             clearInterval(keepaliveInterval);
             keepaliveInterval = null;
           }
+          if (aiTurnTimeout) {
+            clearTimeout(aiTurnTimeout);
+            aiTurnTimeout = null;
+          }
+          activeSources.forEach(source => { try { source.stop(); } catch (e) {} });
+          activeSources = [];
+          isAiPlaying = false;
+          nextPlayTime = 0;
+          activeTools.clear();
+          serverState = 'idle';
           setWakeLock(false);
-          statusText.innerText = "Desconectado";
-          btnConnect.innerText = "Conectar";
+          statusText.innerText = 'Desconectado';
+          btnConnect.innerText = 'Conectar';
           btnConnect.setAttribute('aria-label', 'Conectar à Sofia');
           btnConnect.classList.remove('is-connected');
           btnConnect.disabled = false;
-          setOrbState('idle');
           pararMicrofone();
           ws = null;
-          if (!desconexaoManual && Date.now() - inicioConexao > 5000) {
-            statusText.innerText = "Reconectando à Sofia...";
+          applyVisualStateUI();
+          if (!desconexaoManual && inicioConexao && Date.now() - inicioConexao > 5000) {
+            statusText.innerText = 'Reconectando à Sofia...';
             setTimeout(() => {
               if (!ws) btnConnect.click();
             }, 4000);
@@ -487,9 +1136,12 @@
         };
       } catch (error) {
         console.error('Não foi possível conectar:', error);
-        statusText.innerText = "Não foi possível conectar";
+        serverState = 'idle';
+        activeTools.clear();
+        statusText.innerText = 'Não foi possível conectar';
         btnConnect.disabled = false;
         ws = null;
+        applyVisualStateUI();
       }
     };
 
@@ -531,7 +1183,7 @@
 
       micSource.connect(processor);
       processor.connect(micCtx.destination);
-      statusText.innerText = "Pronto! Pode falar com a Sofia.";
+      statusText.innerText = 'Escutando';
     }
 
     function pararMicrofone() {
@@ -547,6 +1199,13 @@
     btnPtt.addEventListener('touchend', (e) => { e.preventDefault(); isPttActive = false; btnPtt.classList.remove('active'); });
     btnPtt.addEventListener('mousedown', () => { isPttActive = true; btnPtt.classList.add('active'); });
     btnPtt.addEventListener('mouseup', () => { isPttActive = false; btnPtt.classList.remove('active'); });
+
+    setActiveVoiceFromUrlOrStorage();
+    applyDisplayMode();
+    applyVisualStateUI();
+    initAvatarAssets();
+    scheduleNextBlink();
+    requestAnimationFrame(animateVisuals);
   </script>
 </body>
 </html>
