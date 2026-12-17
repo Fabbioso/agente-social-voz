@@ -114,9 +114,14 @@
       cursor: not-allowed;
     }
 
-    button.pill-control[data-active="minimal"] {
+    button.pill-control[data-active="minimal"],
+    button.pill-control[data-active="on"] {
       color: #e8c99b;
       border-color: rgba(232, 201, 155, 0.28);
+    }
+
+    button.pill-control[hidden] {
+      display: none;
     }
 
     .voice-select {
@@ -237,8 +242,8 @@
 
     .avatar-frame {
       position: relative;
-      width: min(68vw, 270px);
-      height: min(44dvh, 360px);
+      width: min(64vw, 252px);
+      height: min(41dvh, 336px);
       max-height: 100%;
       aspect-ratio: 3 / 4;
       border-radius: 26px;
@@ -352,13 +357,46 @@
       animation: none;
     }
 
+    .voice-wave-card {
+      width: min(74vw, 290px);
+      padding: 8px 14px 7px;
+      border-radius: 18px;
+      border: 1px solid rgba(255, 255, 255, 0.085);
+      background: rgba(255, 255, 255, 0.042);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      transition: border-color 220ms ease, background 220ms ease;
+    }
+    .voice-wave-card[data-state="speaking"] {
+      border-color: rgba(165, 180, 252, 0.24);
+      background: rgba(129, 140, 248, 0.06);
+    }
+    .voice-wave-card[data-state="thinking"],
+    .voice-wave-card[data-state="calendar"] {
+      border-color: rgba(232, 201, 155, 0.24);
+      background: rgba(232, 201, 155, 0.05);
+    }
+    .voice-wave-card[data-state="listening"] {
+      border-color: rgba(52, 211, 153, 0.16);
+    }
+
+    .voice-wave-canvas {
+      width: 100%;
+      height: 34px;
+      display: block;
+    }
+
     #stageCaption {
-      min-height: 20px;
+      min-height: 18px;
       margin: 0;
-      padding: 4px 12px;
-      border-radius: 9999px;
+      padding: 0 6px;
       color: var(--text-muted);
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 500;
       letter-spacing: 0.02em;
       text-align: center;
@@ -487,14 +525,17 @@
     }
 
     @media (max-height: 680px) {
-      .avatar-frame { height: min(39dvh, 300px); width: min(60vw, 225px); }
+      .avatar-frame { height: min(37dvh, 286px); width: min(58vw, 214px); }
+      .voice-wave-canvas { height: 28px; }
       .controls { gap: 10px; }
     }
 
     @media (max-height: 580px) {
       body { padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom)); }
-      .avatar-frame { height: min(34dvh, 230px); width: min(52vw, 172px); border-radius: 20px; }
-      .orb { width: 120px; height: 120px; flex-basis: 120px; }
+      .avatar-frame { height: min(32dvh, 218px); width: min(50vw, 164px); border-radius: 20px; }
+      .voice-wave-card { padding: 6px 12px 5px; }
+      .voice-wave-canvas { height: 24px; }
+      .orb { width: 112px; height: 112px; flex-basis: 112px; }
       .btn { min-height: 48px; padding: 12px 20px; }
       .btn-connect.is-connected { width: 48px; min-height: 48px; }
     }
@@ -514,6 +555,9 @@
           <option value="Despina">Despina</option>
           <option value="Tova">Tova</option>
         </select>
+        <button id="btnToggleLipSync" type="button" class="pill-control" aria-pressed="false" title="Ativar ou desativar troca de boca (Lip-sync)">
+          Lip-sync
+        </button>
         <button id="btnToggleView" type="button" class="pill-control" aria-pressed="false" title="Alternar entre Avatar 2D e Modo Minimalista">
           Avatar 2D
         </button>
@@ -528,8 +572,8 @@
       <div class="avatar-frame">
         <div class="avatar-motion">
           <img id="avatarIdle" class="avatar-layer is-active" src="/static/avatar/sofia_idle.png?v=2" alt="Sofia" decoding="async">
-          <img id="avatarTalkHalf" class="avatar-layer" alt="" aria-hidden="true" decoding="async">
-          <img id="avatarTalkOpen" class="avatar-layer" src="/static/avatar/sofia_talk_open.png?v=2" alt="" aria-hidden="true" decoding="async">
+          <img id="avatarTalkHalf" class="avatar-layer" hidden alt="" aria-hidden="true" decoding="async">
+          <img id="avatarTalkOpen" class="avatar-layer" hidden alt="" aria-hidden="true" decoding="async">
           <img id="avatarBlink" class="avatar-layer" src="/static/avatar/sofia_blink.png?v=2" alt="" aria-hidden="true" decoding="async">
           <img id="avatarThinking" class="avatar-layer" alt="" aria-hidden="true" decoding="async">
         </div>
@@ -540,7 +584,10 @@
       <div id="orb" class="orb"></div>
     </div>
 
-    <p id="stageCaption" data-state="idle">Toque para conversar</p>
+    <div id="voiceWaveCard" class="voice-wave-card" data-state="idle">
+      <canvas id="voiceWaveCanvas" class="voice-wave-canvas" aria-hidden="true"></canvas>
+      <p id="stageCaption" data-state="idle">Toque para conversar</p>
+    </div>
   </main>
 
   <div class="controls">
@@ -553,7 +600,7 @@
   </div>
 
   <script>
-    const cacheVersion = '5';
+    const cacheVersion = '6';
     if ('caches' in window && localStorage.getItem('sofiaCacheVersion') !== cacheVersion) {
       caches.keys()
         .then(cacheNames => Promise.all(cacheNames.map(cacheName => caches.delete(cacheName))))
@@ -562,9 +609,11 @@
 
     const DISPLAY_MODE_KEY = 'sofiaDisplayMode';
     const VOICE_PREF_KEY = 'sofiaVoicePreference';
+    const LIP_SYNC_KEY = 'sofiaLipSyncEnabled';
 
     let ws, audioCtx, audioAnalyser, frequencyData, timeDomainData, micStream, processor;
-    let micCtx = null, micSource = null, keepaliveInterval = null, desconexaoManual = false;
+    let micCtx = null, micSource = null, micAnalyser = null, micFrequencyData = null;
+    let keepaliveInterval = null, desconexaoManual = false;
     let isPttActive = false;
     let isAiPlaying = false;
     let aiTurnTimeout = null;
@@ -573,6 +622,8 @@
     let wakeLock = null;
 
     let displayMode = localStorage.getItem(DISPLAY_MODE_KEY) === 'minimal' ? 'minimal' : 'avatar';
+    let lipSyncEnabled = localStorage.getItem(LIP_SYNC_KEY) === 'true';
+    let lipSyncLoadPromise = null;
     let avatarAvailable = true;
     const avatarAssets = {
       idle: false,
@@ -581,6 +632,10 @@
       talkHalf: false,
       thinking: false,
     };
+
+    const WAVE_BAR_COUNT = 29;
+    const waveBars = new Float32Array(WAVE_BAR_COUNT);
+    const reducedMotionQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
 
     let serverState = 'idle'; // 'idle' | 'connecting' | 'listening' | 'thinking' | 'speaking'
     let activeTools = new Set();
@@ -602,7 +657,11 @@
     const avatarStage = document.getElementById('avatarStage');
     const minimalStage = document.getElementById('minimalStage');
     const btnToggleView = document.getElementById('btnToggleView');
+    const btnToggleLipSync = document.getElementById('btnToggleLipSync');
     const voiceSelect = document.getElementById('voiceSelect');
+    const voiceWaveCard = document.getElementById('voiceWaveCard');
+    const voiceWaveCanvas = document.getElementById('voiceWaveCanvas');
+    const voiceWaveCtx = voiceWaveCanvas ? voiceWaveCanvas.getContext('2d') : null;
 
     const avatarIdle = document.getElementById('avatarIdle');
     const avatarTalkHalf = document.getElementById('avatarTalkHalf');
@@ -686,6 +745,23 @@
         btnToggleView.setAttribute('aria-pressed', 'true');
         btnToggleView.disabled = false;
       }
+      applyLipSyncUI();
+    }
+
+    function applyLipSyncUI() {
+      const showToggle = avatarAvailable && displayMode === 'avatar';
+      btnToggleLipSync.hidden = !showToggle;
+      btnToggleLipSync.disabled = !showToggle;
+      btnToggleLipSync.dataset.active = lipSyncEnabled ? 'on' : 'off';
+      btnToggleLipSync.setAttribute('aria-pressed', lipSyncEnabled ? 'true' : 'false');
+      btnToggleLipSync.textContent = lipSyncEnabled ? 'Lip-sync: On' : 'Lip-sync';
+
+      const enableMouthLayers = showToggle && lipSyncEnabled;
+      avatarTalkHalf.hidden = !enableMouthLayers;
+      avatarTalkOpen.hidden = !enableMouthLayers;
+      if (!enableMouthLayers) {
+        setMouthState('closed', true);
+      }
     }
 
     btnToggleView.addEventListener('click', () => {
@@ -693,6 +769,16 @@
       displayMode = displayMode === 'avatar' ? 'minimal' : 'avatar';
       localStorage.setItem(DISPLAY_MODE_KEY, displayMode);
       applyDisplayMode();
+    });
+
+    btnToggleLipSync.addEventListener('click', async () => {
+      if (!avatarAvailable || displayMode !== 'avatar') return;
+      lipSyncEnabled = !lipSyncEnabled;
+      localStorage.setItem(LIP_SYNC_KEY, lipSyncEnabled ? 'true' : 'false');
+      applyLipSyncUI();
+      if (lipSyncEnabled) {
+        await ensureLipSyncAssetsLoaded();
+      }
     });
 
     function decodeImageElement(img, url) {
@@ -724,6 +810,18 @@
       }
     }
 
+    function ensureLipSyncAssetsLoaded() {
+      if (lipSyncLoadPromise) return lipSyncLoadPromise;
+      lipSyncLoadPromise = Promise.all([
+        decodeImageElement(avatarTalkOpen, '/static/avatar/sofia_talk_open.png?v=2'),
+        preloadOptionalLayer(avatarTalkHalf, '/static/avatar/sofia_talk_half.png?v=2'),
+      ]).then(([talkOpenOk, talkHalfOk]) => {
+        avatarAssets.talkOpen = talkOpenOk;
+        avatarAssets.talkHalf = talkHalfOk;
+      });
+      return lipSyncLoadPromise;
+    }
+
     async function initAvatarAssets() {
       const idleOk = await decodeImageElement(avatarIdle);
       avatarAssets.idle = idleOk;
@@ -733,17 +831,16 @@
         return;
       }
 
-      const [talkOpenOk, blinkOk, talkHalfOk, thinkingOk] = await Promise.all([
-        decodeImageElement(avatarTalkOpen),
+      const [blinkOk, thinkingOk] = await Promise.all([
         decodeImageElement(avatarBlink),
-        preloadOptionalLayer(avatarTalkHalf, '/static/avatar/sofia_talk_half.png?v=2'),
         preloadOptionalLayer(avatarThinking, '/static/avatar/sofia_thinking.png?v=2'),
       ]);
 
-      avatarAssets.talkOpen = talkOpenOk;
       avatarAssets.blink = blinkOk;
-      avatarAssets.talkHalf = talkHalfOk;
       avatarAssets.thinking = thinkingOk;
+      if (lipSyncEnabled) {
+        await ensureLipSyncAssetsLoaded();
+      }
       applyDisplayMode();
     }
 
@@ -770,6 +867,7 @@
       visualState = state;
 
       avatarStage.dataset.state = state;
+      voiceWaveCard.dataset.state = state;
       stageCaption.dataset.state = state;
       if (!captionOverrideTimer) {
         stageCaption.innerText = getStateLabel(state);
@@ -836,7 +934,7 @@
     function canBlinkNow() {
       if (!avatarAvailable || displayMode !== 'avatar' || !avatarAssets.blink) return false;
       if (avatarAssets.thinking && avatarThinking.classList.contains('is-active')) return false;
-      if (isAiPlaying && (mouthState === 'open' || emaVoice >= 0.18)) return false;
+      if (lipSyncEnabled && isAiPlaying && (mouthState === 'open' || emaVoice >= 0.18)) return false;
       return true;
     }
 
@@ -908,6 +1006,120 @@
       return Math.min(1, bandRms * 0.72 + timeRms * 1.15);
     }
 
+    function drawVoiceWave(nowMs, hasAudioPlaying) {
+      if (!voiceWaveCtx || !voiceWaveCanvas) return;
+
+      const cssW = voiceWaveCanvas.clientWidth || 260;
+      const cssH = voiceWaveCanvas.clientHeight || 34;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const targetW = Math.max(1, Math.round(cssW * dpr));
+      const targetH = Math.max(1, Math.round(cssH * dpr));
+      if (voiceWaveCanvas.width !== targetW || voiceWaveCanvas.height !== targetH) {
+        voiceWaveCanvas.width = targetW;
+        voiceWaveCanvas.height = targetH;
+      }
+
+      const ctx = voiceWaveCtx;
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, cssW, cssH);
+
+      const t = (nowMs || performance.now()) * 0.001;
+      const reduceMotion = Boolean(reducedMotionQuery && reducedMotionQuery.matches);
+      const centerIndex = (WAVE_BAR_COUNT - 1) / 2;
+
+      let micActive = false;
+      if (!hasAudioPlaying && visualState === 'listening' && micAnalyser && micFrequencyData) {
+        const mode = getSelectedMode();
+        if (mode === 'handsfree' || (mode === 'ptt' && isPttActive)) {
+          micAnalyser.getByteFrequencyData(micFrequencyData);
+          micActive = true;
+        }
+      }
+
+      const sampleRate = (audioCtx && audioCtx.sampleRate) ? audioCtx.sampleRate : 24000;
+      const fftLen = audioAnalyser ? audioAnalyser.fftSize : 512;
+      const binHz = sampleRate / fftLen;
+      const speakStartBin = Math.max(1, Math.floor(180 / binHz));
+      const speakEndBin = frequencyData
+        ? Math.min(frequencyData.length - 1, Math.ceil(3800 / binHz))
+        : 64;
+      const speakSpan = Math.max(1, speakEndBin - speakStartBin);
+
+      for (let i = 0; i < WAVE_BAR_COUNT; i++) {
+        const distNorm = Math.abs(i - centerIndex) / Math.max(1, centerIndex);
+        const env = Math.pow(Math.sin((Math.PI * (i + 0.5)) / WAVE_BAR_COUNT), 0.78);
+        let target = 0.04;
+
+        if (hasAudioPlaying && frequencyData) {
+          const binIdx = Math.min(
+            speakEndBin,
+            speakStartBin + Math.round(distNorm * speakSpan * 0.85)
+          );
+          const nextBin = Math.min(speakEndBin, binIdx + 1);
+          const binEnergy = ((frequencyData[binIdx] + frequencyData[nextBin]) * 0.5) / 255;
+          const ripple = reduceMotion ? 0 : Math.sin(t * 7.2 - distNorm * 4.2) * 0.07;
+          target = Math.min(1, Math.max(0.06, (binEnergy * 0.92 + emaVoice * 0.36 + ripple) * env));
+        } else if (micActive && micFrequencyData) {
+          const micSpan = Math.max(1, Math.floor(micFrequencyData.length * 0.55));
+          const micBin = Math.min(micFrequencyData.length - 1, 2 + Math.round(distNorm * micSpan));
+          const rawMic = micFrequencyData[micBin] / 255;
+          const cleanMic = Math.max(0, rawMic - 0.06) / 0.94;
+          const serene = reduceMotion ? 0.04 : 0.045 + 0.022 * Math.sin(t * 2.2 - i * 0.28);
+          target = Math.min(0.68, serene + cleanMic * 0.58 * env);
+        } else if (visualState === 'thinking' || visualState === 'calendar') {
+          target = reduceMotion ? 0.1 : 0.07 + 0.17 * env * (0.5 + 0.5 * Math.sin(t * 3.1 - i * 0.34));
+        } else if (visualState === 'connecting') {
+          target = reduceMotion ? 0.08 : 0.06 + 0.11 * env * (0.5 + 0.5 * Math.sin(t * 3.8));
+        } else if (visualState === 'listening') {
+          target = reduceMotion ? 0.045 : 0.042 + 0.022 * env * Math.sin(t * 2.0 - i * 0.25);
+        } else {
+          target = 0.038;
+        }
+
+        const lerpRate = target > waveBars[i] ? 0.28 : 0.14;
+        waveBars[i] += (target - waveBars[i]) * lerpRate;
+      }
+
+      const grad = ctx.createLinearGradient(0, 0, cssW, 0);
+      if (visualState === 'thinking' || visualState === 'calendar') {
+        grad.addColorStop(0, 'rgba(129, 140, 248, 0.72)');
+        grad.addColorStop(0.5, 'rgba(232, 201, 155, 0.95)');
+        grad.addColorStop(1, 'rgba(129, 140, 248, 0.72)');
+      } else if (visualState === 'listening' && !hasAudioPlaying) {
+        grad.addColorStop(0, 'rgba(129, 140, 248, 0.65)');
+        grad.addColorStop(0.5, 'rgba(167, 243, 208, 0.78)');
+        grad.addColorStop(1, 'rgba(232, 201, 155, 0.65)');
+      } else {
+        grad.addColorStop(0, 'rgba(129, 140, 248, 0.85)');
+        grad.addColorStop(0.5, 'rgba(196, 181, 253, 0.96)');
+        grad.addColorStop(1, 'rgba(232, 201, 155, 0.88)');
+      }
+
+      ctx.fillStyle = grad;
+      const step = cssW / WAVE_BAR_COUNT;
+      const barW = Math.max(2, Math.min(3.5, step * 0.44));
+      const midY = cssH / 2;
+      const maxBarH = cssH - 4;
+
+      for (let i = 0; i < WAVE_BAR_COUNT; i++) {
+        const amp = waveBars[i];
+        const barH = Math.max(2.2, amp * maxBarH);
+        const x = i * step + (step - barW) / 2;
+        const y = midY - barH / 2;
+        const r = Math.min(barW / 2, barH / 2);
+
+        ctx.beginPath();
+        if (typeof ctx.roundRect === 'function') {
+          ctx.roundRect(x, y, barW, barH, r);
+        } else {
+          ctx.rect(x, y, barW, barH);
+        }
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
     function animateVisuals(nowMs) {
       requestAnimationFrame(animateVisuals);
 
@@ -923,7 +1135,7 @@
 
       const speakingEnergy = Math.min(1, emaVoice * 1.9);
 
-      // Halo, lip-sync e micro-movimento do Avatar 2D
+      // Halo, micro-movimento e lip-sync opcional do Avatar 2D
       if (avatarAvailable && displayMode === 'avatar') {
         const baseOpacity = visualState === 'speaking' ? 0.44
           : (visualState === 'thinking' || visualState === 'calendar') ? 0.52
@@ -951,7 +1163,7 @@
         avatarStage.style.setProperty('--micro-y', `${microY.toFixed(2)}px`);
         avatarStage.style.setProperty('--micro-rot', `${microRot.toFixed(2)}deg`);
 
-        if (hasAudioPlaying && visualState === 'speaking') {
+        if (lipSyncEnabled && hasAudioPlaying && visualState === 'speaking') {
           if (avatarAssets.talkHalf) {
             if (mouthState === 'closed') {
               if (emaVoice >= 0.085) setMouthState('half');
@@ -975,6 +1187,8 @@
           setMouthState('closed', true);
         }
       }
+
+      drawVoiceWave(nowMs, hasAudioPlaying);
 
       // Orbe do Modo Minimalista
       if (displayMode === 'minimal' || !avatarAvailable) {
@@ -1220,6 +1434,11 @@
 
       micCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
       micSource = micCtx.createMediaStreamSource(micStream);
+      micAnalyser = micCtx.createAnalyser();
+      micAnalyser.fftSize = 256;
+      micAnalyser.smoothingTimeConstant = 0.6;
+      micFrequencyData = new Uint8Array(micAnalyser.frequencyBinCount);
+      micSource.connect(micAnalyser);
       processor = micCtx.createScriptProcessor(2048, 1, 1);
 
       processor.onaudioprocess = (e) => {
@@ -1251,8 +1470,13 @@
     function pararMicrofone() {
       if (micStream) micStream.getTracks().forEach(t => t.stop());
       if (processor) processor.disconnect();
+      if (micAnalyser) {
+        try { micAnalyser.disconnect(); } catch (e) {}
+      }
       if (micSource) micSource.disconnect();
       if (micCtx && micCtx.state !== 'closed') micCtx.close();
+      micAnalyser = null;
+      micFrequencyData = null;
       micSource = null;
       micCtx = null;
     }
