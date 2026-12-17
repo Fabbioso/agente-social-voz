@@ -23,6 +23,11 @@
       --micro-x: 0px;
       --micro-y: 0px;
       --micro-rot: 0deg;
+      --breath-duration: 5s;
+      --posture-y: 0px;
+      --posture-rot: 0deg;
+      --speech-rot: 0deg;
+      --speech-y: 0px;
     }
 
     * { box-sizing: border-box; }
@@ -118,6 +123,11 @@
     button.pill-control[data-active="on"] {
       color: #e8c99b;
       border-color: rgba(232, 201, 155, 0.28);
+    }
+
+    button.pill-control[data-active="hybrid"] {
+      color: #c7d2fe;
+      border-color: rgba(165, 180, 252, 0.34);
     }
 
     button.pill-control[hidden] {
@@ -242,8 +252,9 @@
 
     .avatar-frame {
       position: relative;
-      width: min(64vw, 252px);
-      height: min(41dvh, 336px);
+      width: min(64vw, 252px, calc(41vh * 0.75));
+      width: min(64vw, 252px, calc(41dvh * 0.75));
+      height: auto;
       max-height: 100%;
       aspect-ratio: 3 / 4;
       border-radius: 26px;
@@ -254,18 +265,82 @@
         0 20px 55px rgba(0, 0, 0, 0.65),
         inset 0 1px 0 rgba(255, 255, 255, 0.08);
       z-index: 1;
-      animation: avatar-breathe 4.8s ease-in-out infinite;
-      transform-origin: center 75%;
       will-change: transform;
     }
 
-    .avatar-frame::after {
+    .avatar-frame[hidden] {
+      display: none;
+    }
+
+    .portrait-frame {
+      animation: avatar-breathe 4.8s ease-in-out infinite;
+      transform-origin: center 75%;
+    }
+
+    .portrait-frame::after {
       content: "";
       position: absolute;
       inset: 0;
       background: radial-gradient(circle at 50% 42%, transparent 56%, rgba(11, 13, 18, 0.58) 100%);
       pointer-events: none;
       z-index: 8;
+    }
+
+    .hybrid-frame {
+      background: #13171c;
+      border: none;
+      box-shadow:
+        0 26px 70px rgba(0, 0, 0, 0.72),
+        0 0 0 1px rgba(255, 255, 255, 0.06);
+      animation: sofia-hybrid-breathe var(--breath-duration) ease-in-out infinite;
+      transform-origin: center 78%;
+    }
+
+    .hybrid-frame::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background:
+        radial-gradient(ellipse 72% 78% at 50% 47%, transparent 58%, rgba(11, 13, 18, 0.76) 94%, #0b0d12 100%),
+        linear-gradient(to bottom, rgba(11, 13, 18, 0.35), transparent 14%, transparent 82%, rgba(11, 13, 18, 0.82) 100%);
+      box-shadow: inset 0 0 28px 10px #0b0d12;
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    .hybrid-posture {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transform: translate3d(0, calc(var(--posture-y) + var(--speech-y)), 0) rotate(calc(var(--posture-rot) + var(--speech-rot)));
+      transform-origin: center 68%;
+      transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: transform;
+    }
+
+    .hybrid-base {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+      user-select: none;
+      -webkit-user-drag: none;
+      pointer-events: none;
+    }
+
+    .hybrid-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    .rings-screen {
+      mix-blend-mode: screen;
     }
 
     .avatar-motion {
@@ -509,6 +584,10 @@
       0%, 100% { transform: translateY(0) scale(1); }
       50% { transform: translateY(-2.5px) scale(1.009); }
     }
+    @keyframes sofia-hybrid-breathe {
+      0%, 100% { transform: translateY(0px) scale(1.000); }
+      50% { transform: translateY(-2px) scale(1.006); }
+    }
     @keyframes orb-breathe {
       0%, 100% { transform: scale(0.96); }
       50% { transform: scale(1.04); }
@@ -519,25 +598,168 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
-      .avatar-frame, .orb { animation: none; }
-      .avatar-motion { transform: none; transition: none; }
+      .avatar-frame, .portrait-frame, .hybrid-frame, .orb { animation: none; }
+      .avatar-motion, .hybrid-posture { transform: none; transition: none; }
       .avatar-layer { transition: none; }
     }
 
     @media (max-height: 680px) {
-      .avatar-frame { height: min(37dvh, 286px); width: min(58vw, 214px); }
+      .avatar-frame {
+        width: min(58vw, 214px, calc(37vh * 0.75));
+        width: min(58vw, 214px, calc(37dvh * 0.75));
+        height: auto;
+      }
       .voice-wave-canvas { height: 28px; }
       .controls { gap: 10px; }
     }
 
     @media (max-height: 580px) {
       body { padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom)); }
-      .avatar-frame { height: min(32dvh, 218px); width: min(50vw, 164px); border-radius: 20px; }
+      .avatar-frame {
+        width: min(50vw, 164px, calc(32vh * 0.75));
+        width: min(50vw, 164px, calc(32dvh * 0.75));
+        height: auto;
+        border-radius: 20px;
+      }
       .voice-wave-card { padding: 6px 12px 5px; }
       .voice-wave-canvas { height: 24px; }
       .orb { width: 112px; height: 112px; flex-basis: 112px; }
       .btn { min-height: 48px; padding: 12px 20px; }
       .btn-connect.is-connected { width: 48px; min-height: 48px; }
+    }
+
+    .debug-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 12px 14px;
+      border-radius: 16px;
+      border: 1px solid rgba(165, 180, 252, 0.24);
+      background: rgba(13, 16, 23, 0.88);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.62);
+      color: var(--text-primary);
+      font-size: 12px;
+      z-index: 30;
+    }
+
+    .debug-panel[hidden] {
+      display: none;
+    }
+
+    @media (min-width: 760px) {
+      .debug-panel {
+        position: fixed;
+        right: 14px;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 254px;
+      }
+    }
+
+    @media (max-width: 759px) {
+      .debug-panel {
+        position: fixed;
+        left: 12px;
+        right: 12px;
+        bottom: max(10px, env(safe-area-inset-bottom));
+        max-height: 44dvh;
+        overflow-y: auto;
+      }
+    }
+
+    .debug-panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .debug-panel-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: #c7d2fe;
+      letter-spacing: 0.02em;
+    }
+
+    .debug-panel-actions {
+      display: inline-flex;
+      gap: 6px;
+    }
+
+    .debug-mini-btn {
+      padding: 3px 8px;
+      border-radius: 9999px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-primary);
+      font: inherit;
+      font-size: 11px;
+      cursor: pointer;
+    }
+
+    .debug-panel-body[hidden] {
+      display: none;
+    }
+
+    .debug-metrics {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    .debug-metric {
+      padding: 6px 8px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .debug-metric span {
+      font-size: 10.5px;
+      color: var(--text-muted);
+    }
+
+    .debug-metric strong {
+      font-size: 12.5px;
+      font-variant-numeric: tabular-nums;
+      color: #e8c99b;
+    }
+
+    .debug-sliders {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .debug-slider-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 3px 8px;
+      align-items: center;
+      font-size: 11px;
+    }
+
+    .debug-slider-row label {
+      color: var(--text-muted);
+    }
+
+    .debug-slider-row output {
+      font-variant-numeric: tabular-nums;
+      color: #c7d2fe;
+      font-weight: 600;
+    }
+
+    .debug-slider-row input[type="range"] {
+      grid-column: 1 / -1;
+      width: 100%;
+      accent-color: #93a3fb;
+      cursor: pointer;
     }
   </style>
 </head>
@@ -555,6 +777,9 @@
           <option value="Despina">Despina</option>
           <option value="Tova">Tova</option>
         </select>
+        <button id="btnToggleAvatarStyle" type="button" class="pill-control" aria-pressed="false" title="Alternar entre Avatar Híbrido e Retrato Vivo">
+          Híbrido
+        </button>
         <button id="btnToggleLipSync" type="button" class="pill-control" aria-pressed="false" title="Ativar ou desativar troca de boca (Lip-sync)">
           Lip-sync
         </button>
@@ -569,12 +794,196 @@
   <main class="stage-container">
     <div id="avatarStage" class="avatar-stage" data-state="idle">
       <div id="avatarHalo" class="avatar-halo"></div>
-      <div class="avatar-frame">
+      <div id="hybridAvatarFrame" class="avatar-frame hybrid-frame">
+        <div id="hybridAvatarPosture" class="hybrid-posture">
+          <img
+            id="hybridAvatarBase"
+            class="hybrid-base"
+            src="/static/avatar/sofia_vector_base.webp?v=7"
+            width="900"
+            height="1200"
+            alt="Sofia"
+            decoding="async"
+          >
+          <svg
+            id="hybridAvatarSvg"
+            class="hybrid-svg"
+            viewBox="0 0 900 1200"
+            preserveAspectRatio="xMidYMid slice"
+            xmlns="http://www.w3.org/2000/svg"
+            aria-hidden="true"
+          >
+            <defs>
+              <linearGradient id="ringIndigoChampagne" x1="0%" y1="50%" x2="100%" y2="50%">
+                <stop offset="0%" stop-color="#818cf8" stop-opacity="0.95" />
+                <stop offset="45%" stop-color="#a5b4fc" stop-opacity="0.35" />
+                <stop offset="55%" stop-color="#e8c99b" stop-opacity="0.35" />
+                <stop offset="100%" stop-color="#f3d5a5" stop-opacity="0.95" />
+              </linearGradient>
+              <linearGradient id="ringWarmThinking" x1="0%" y1="50%" x2="100%" y2="50%">
+                <stop offset="0%" stop-color="#a5b4fc" stop-opacity="0.55" />
+                <stop offset="50%" stop-color="#e8c99b" stop-opacity="0.85" />
+                <stop offset="100%" stop-color="#fde68a" stop-opacity="0.9" />
+              </linearGradient>
+              <filter id="ringGlow" x="-15%" y="-15%" width="130%" height="130%">
+                <feGaussianBlur stdDeviation="5.5" />
+              </filter>
+
+              <mask id="ringsBehindMask">
+                <rect width="900" height="1200" fill="#ffffff" />
+                <path d="M 332 425 C 332 250 568 250 568 425 C 585 520 572 670 545 730 L 665 880 L 820 1200 L 80 1200 L 235 880 L 355 730 C 328 670 315 520 332 425 Z" fill="#000000" />
+              </mask>
+
+              <clipPath id="leftEyeClip">
+                <path d="M 337 492 C 349 476 391 476 407 490 C 409 496 405 509 396 512 C 367 514 345 509 337 492 Z" />
+              </clipPath>
+              <clipPath id="rightEyeClip">
+                <path d="M 491 490 C 507 476 549 476 561 492 C 553 509 531 514 502 512 C 493 509 489 496 491 490 Z" />
+              </clipPath>
+              <linearGradient id="leftLidGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#d7a173" />
+                <stop offset="55%" stop-color="#d29c77" />
+                <stop offset="100%" stop-color="#c58e6b" />
+              </linearGradient>
+              <linearGradient id="rightLidGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#d69f70" />
+                <stop offset="55%" stop-color="#cc9370" />
+                <stop offset="100%" stop-color="#c48a68" />
+              </linearGradient>
+
+              <clipPath id="mouthSafeClip">
+                <path d="M 379.5 618 L 519.5 618 L 519.5 695 C 512 715 486 735 450 735 C 414 735 388 715 379.5 695 Z" />
+              </clipPath>
+              <linearGradient id="mouthPatchSkin" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#dda878" />
+                <stop offset="50%" stop-color="#dda877" />
+                <stop offset="100%" stop-color="#dda877" />
+              </linearGradient>
+              <filter id="patchEdgeBlur" x="-15%" y="-15%" width="130%" height="130%">
+                <feGaussianBlur stdDeviation="2.1" />
+              </filter>
+              <filter id="shadowSoftBlur" x="-25%" y="-25%" width="150%" height="150%">
+                <feGaussianBlur stdDeviation="2.8" />
+              </filter>
+
+              <linearGradient id="cavityGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop id="cavityStop0" offset="0%" stop-color="#260e10" />
+                <stop id="cavityStop1" offset="55%" stop-color="#2b1012" />
+                <stop id="cavityStop2" offset="100%" stop-color="#2e1113" />
+              </linearGradient>
+              <linearGradient id="upperInnerShadowGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#140507" stop-opacity="0.86" />
+                <stop offset="100%" stop-color="#140507" stop-opacity="0" />
+              </linearGradient>
+              <linearGradient id="teethGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#ded0be" />
+                <stop offset="40%" stop-color="#ebe0cf" />
+                <stop offset="100%" stop-color="#efe4d4" />
+              </linearGradient>
+              <linearGradient id="upperLipGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#b45c49" />
+                <stop offset="65%" stop-color="#a85342" />
+                <stop offset="100%" stop-color="#964738" />
+              </linearGradient>
+              <linearGradient id="lowerLipGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#c36550" />
+                <stop offset="42%" stop-color="#cd755f" />
+                <stop offset="100%" stop-color="#c46a55" />
+              </linearGradient>
+
+              <clipPath id="cavityClip">
+                <path id="cavityClipPath" d="M 392 644 Q 450 644 508 644 Q 450 645 392 644 Z" />
+              </clipPath>
+            </defs>
+
+            <g id="ringsGroup" class="rings-screen" mask="url(#ringsBehindMask)" opacity="0.24">
+              <circle id="ringInner" cx="449.5" cy="578.5" r="312" fill="none" stroke="url(#ringIndigoChampagne)" stroke-width="5" filter="url(#ringGlow)" />
+              <circle id="ringMid" cx="449.5" cy="578.5" r="368" fill="none" stroke="url(#ringIndigoChampagne)" stroke-width="4" filter="url(#ringGlow)" opacity="0.65" />
+              <circle id="ringOuter" cx="449.5" cy="578.5" r="472" fill="none" stroke="url(#ringIndigoChampagne)" stroke-width="4.5" filter="url(#ringGlow)" opacity="0.72" />
+            </g>
+
+            <g id="eyelidsGroup" opacity="0">
+              <g clip-path="url(#leftEyeClip)">
+                <path id="leftLidShape" d="M 332 470 L 414 470 L 414 480 Q 373 482 332 480 Z" fill="url(#leftLidGrad)" />
+                <path id="leftLidLash" d="M 336 480 Q 373 483 409 480" fill="none" stroke="#3b281d" stroke-width="3.2" stroke-linecap="round" />
+              </g>
+              <g clip-path="url(#rightEyeClip)">
+                <path id="rightLidShape" d="M 484 470 L 566 470 L 566 480 Q 525 482 484 480 Z" fill="url(#rightLidGrad)" />
+                <path id="rightLidLash" d="M 489 480 Q 525 483 562 480" fill="none" stroke="#3b281d" stroke-width="3.2" stroke-linecap="round" />
+              </g>
+            </g>
+
+            <g id="mouthGroup" clip-path="url(#mouthSafeClip)" opacity="0">
+              <path
+                id="mouthSkinPatch"
+                d="M 381 638 C 392 628 424 627 450 629 C 476 627 508 628 519 638 C 516 664 494 690 450 690 C 406 690 384 664 381 638 Z"
+                fill="url(#mouthPatchSkin)"
+                filter="url(#patchEdgeBlur)"
+              />
+              <path
+                id="lowerLipShadow"
+                d="M 412 678 Q 450 688 488 678 Q 450 684 412 678 Z"
+                fill="#c5865c"
+                filter="url(#shadowSoftBlur)"
+                opacity="0.45"
+              />
+              <path
+                id="mouthCavity"
+                d="M 392 644 Q 450 644 508 644 Q 450 645 392 644 Z"
+                fill="url(#cavityGrad)"
+              />
+              <g clip-path="url(#cavityClip)">
+                <ellipse
+                  id="tongueHint"
+                  cx="450"
+                  cy="672"
+                  rx="28"
+                  ry="11"
+                  fill="#7a3030"
+                  opacity="0"
+                />
+                <path
+                  id="upperTeeth"
+                  d="M 406 638 Q 450 636 494 638 L 492 652 Q 450 655 408 652 Z"
+                  fill="url(#teethGrad)"
+                  opacity="0"
+                />
+                <path
+                  id="upperInnerShadow"
+                  d="M 392 644 Q 450 644 508 644 L 508 654 Q 450 656 392 654 Z"
+                  fill="url(#upperInnerShadowGrad)"
+                  opacity="0.9"
+                />
+              </g>
+              <path
+                id="upperLip"
+                d="M 382 637 C 404 638 426 632 439 632 C 445 632 448 634 450 634 C 452 634 455 632 461 632 C 474 632 496 638 518 637 C 496 647 472 649 450 649 C 428 649 404 647 382 637 Z"
+                fill="url(#upperLipGrad)"
+              />
+              <path
+                id="lowerLip"
+                d="M 385 638 C 408 648 430 649 450 649 C 470 649 492 648 515 638 C 503 662 480 679 450 679 C 420 679 397 662 385 638 Z"
+                fill="url(#lowerLipGrad)"
+              />
+              <path
+                id="mouthMidline"
+                d="M 382 637 C 408 645 430 649 450 649 C 470 649 492 645 518 637"
+                fill="none"
+                stroke="#8c4032"
+                stroke-width="1.8"
+                stroke-linecap="round"
+              />
+            </g>
+          </svg>
+        </div>
+      </div>
+
+      <div id="portraitAvatarFrame" class="avatar-frame portrait-frame" hidden>
         <div class="avatar-motion">
-          <img id="avatarIdle" class="avatar-layer is-active" src="/static/avatar/sofia_idle.png?v=2" alt="Sofia" decoding="async">
+          <img id="avatarIdle" class="avatar-layer is-active" alt="Sofia" decoding="async">
           <img id="avatarTalkHalf" class="avatar-layer" hidden alt="" aria-hidden="true" decoding="async">
           <img id="avatarTalkOpen" class="avatar-layer" hidden alt="" aria-hidden="true" decoding="async">
-          <img id="avatarBlink" class="avatar-layer" src="/static/avatar/sofia_blink.png?v=2" alt="" aria-hidden="true" decoding="async">
+          <img id="avatarBlink" class="avatar-layer" alt="" aria-hidden="true" decoding="async">
           <img id="avatarThinking" class="avatar-layer" alt="" aria-hidden="true" decoding="async">
         </div>
       </div>
@@ -599,8 +1008,43 @@
     <button id="btnPtt" class="btn btn-ptt">Segure para Falar</button>
   </div>
 
+  <aside id="debugCalibrationPanel" class="debug-panel" hidden aria-label="Calibração ao vivo">
+    <div class="debug-panel-head">
+      <span class="debug-panel-title">Debug Avatar</span>
+      <div class="debug-panel-actions">
+        <button id="btnDebugReset" type="button" class="debug-mini-btn">Reset</button>
+        <button id="btnDebugCollapse" type="button" class="debug-mini-btn">Ocultar</button>
+      </div>
+    </div>
+    <div id="debugPanelBody" class="debug-panel-body">
+      <div class="debug-metrics">
+        <div class="debug-metric"><span>openness</span><strong id="dbgOpenness">0.00</strong></div>
+        <div class="debug-metric"><span>roundness</span><strong id="dbgRoundness">0.20</strong></div>
+        <div class="debug-metric"><span>abertura</span><strong id="dbgCavityPx">0 px</strong></div>
+        <div class="debug-metric"><span>energia norm.</span><strong id="dbgNormEnergy">0.00</strong></div>
+      </div>
+      <div class="debug-sliders">
+        <div class="debug-slider-row">
+          <label for="dbgSliderGain">Ganho</label>
+          <output id="dbgOutGain" for="dbgSliderGain">1.00×</output>
+          <input id="dbgSliderGain" type="range" min="0.40" max="2.50" step="0.05" value="1.00">
+        </div>
+        <div class="debug-slider-row">
+          <label for="dbgSliderMaxOpen">Abertura Máxima</label>
+          <output id="dbgOutMaxOpen" for="dbgSliderMaxOpen">1.00</output>
+          <input id="dbgSliderMaxOpen" type="range" min="0.50" max="2.00" step="0.05" value="1.00">
+        </div>
+        <div class="debug-slider-row">
+          <label for="dbgSliderSmooth">Suavização</label>
+          <output id="dbgOutSmooth" for="dbgSliderSmooth">1.00×</output>
+          <input id="dbgSliderSmooth" type="range" min="0.30" max="1.80" step="0.05" value="1.00">
+        </div>
+      </div>
+    </div>
+  </aside>
+
   <script>
-    const cacheVersion = '6';
+    const cacheVersion = '7';
     if ('caches' in window && localStorage.getItem('sofiaCacheVersion') !== cacheVersion) {
       caches.keys()
         .then(cacheNames => Promise.all(cacheNames.map(cacheName => caches.delete(cacheName))))
@@ -608,8 +1052,10 @@
     }
 
     const DISPLAY_MODE_KEY = 'sofiaDisplayMode';
+    const AVATAR_STYLE_KEY = 'sofiaAvatarStyle';
     const VOICE_PREF_KEY = 'sofiaVoicePreference';
     const LIP_SYNC_KEY = 'sofiaLipSyncEnabled';
+    const isDebugMode = new URLSearchParams(window.location.search).get('debug') === '1';
 
     let ws, audioCtx, audioAnalyser, frequencyData, timeDomainData, micStream, processor;
     let micCtx = null, micSource = null, micAnalyser = null, micFrequencyData = null;
@@ -622,8 +1068,12 @@
     let wakeLock = null;
 
     let displayMode = localStorage.getItem(DISPLAY_MODE_KEY) === 'minimal' ? 'minimal' : 'avatar';
+    let avatarStyle = localStorage.getItem(AVATAR_STYLE_KEY) === 'portrait' ? 'portrait' : 'hybrid';
     let lipSyncEnabled = localStorage.getItem(LIP_SYNC_KEY) === 'true';
     let lipSyncLoadPromise = null;
+    let portraitLoadPromise = null;
+    let hybridAvailable = true;
+    let portraitAvailable = true;
     let avatarAvailable = true;
     const avatarAssets = {
       idle: false,
@@ -648,6 +1098,24 @@
     let blinkDurationTimer = null;
     let captionOverrideTimer = null;
 
+    // Parâmetros aprovados e estado do Avatar 2D Híbrido
+    let hybridGain = 1.00;
+    let hybridMaxOpen = 1.00;
+    let hybridSmooth = 1.00;
+    const HYBRID_CAVITY_CONTRAST = 0.90;
+    const HYBRID_TEETH_VIS = 0.80;
+    const HYBRID_BLINK_TOTAL_MS = 132;
+
+    let hybridOpenness = 0;
+    let hybridRoundness = 0.20;
+    let hybridLastCavityPx = 0;
+    let hybridLastNormEnergy = 0;
+    let koreNoiseFloor = 0.018;
+    let korePeakLevel = 0.32;
+    let hybridBlinkProgress = 0;
+    let hybridBlinkActive = false;
+    let hybridBlinkStartMs = 0;
+
     const orb = document.getElementById('orb');
     const stageCaption = document.getElementById('stageCaption');
     const statusText = document.getElementById('status');
@@ -655,13 +1123,58 @@
     const btnPtt = document.getElementById('btnPtt');
     const modeRadios = document.querySelectorAll('input[name="mode"]');
     const avatarStage = document.getElementById('avatarStage');
+    const hybridAvatarFrame = document.getElementById('hybridAvatarFrame');
+    const hybridAvatarBase = document.getElementById('hybridAvatarBase');
+    const portraitAvatarFrame = document.getElementById('portraitAvatarFrame');
     const minimalStage = document.getElementById('minimalStage');
     const btnToggleView = document.getElementById('btnToggleView');
+    const btnToggleAvatarStyle = document.getElementById('btnToggleAvatarStyle');
     const btnToggleLipSync = document.getElementById('btnToggleLipSync');
     const voiceSelect = document.getElementById('voiceSelect');
     const voiceWaveCard = document.getElementById('voiceWaveCard');
     const voiceWaveCanvas = document.getElementById('voiceWaveCanvas');
     const voiceWaveCtx = voiceWaveCanvas ? voiceWaveCanvas.getContext('2d') : null;
+
+    // Elementos SVG do Avatar Híbrido
+    const hybridRingsGroup = document.getElementById('ringsGroup');
+    const hybridRingInner = document.getElementById('ringInner');
+    const hybridRingMid = document.getElementById('ringMid');
+    const hybridRingOuter = document.getElementById('ringOuter');
+    const hybridEyelidsGroup = document.getElementById('eyelidsGroup');
+    const hybridLeftLidShape = document.getElementById('leftLidShape');
+    const hybridLeftLidLash = document.getElementById('leftLidLash');
+    const hybridRightLidShape = document.getElementById('rightLidShape');
+    const hybridRightLidLash = document.getElementById('rightLidLash');
+    const hybridMouthGroup = document.getElementById('mouthGroup');
+    const hybridMouthSkinPatch = document.getElementById('mouthSkinPatch');
+    const hybridLowerLipShadow = document.getElementById('lowerLipShadow');
+    const hybridMouthCavity = document.getElementById('mouthCavity');
+    const hybridCavityStop0 = document.getElementById('cavityStop0');
+    const hybridCavityStop1 = document.getElementById('cavityStop1');
+    const hybridCavityStop2 = document.getElementById('cavityStop2');
+    const hybridCavityClipPath = document.getElementById('cavityClipPath');
+    const hybridUpperTeeth = document.getElementById('upperTeeth');
+    const hybridUpperInnerShadow = document.getElementById('upperInnerShadow');
+    const hybridTongueHint = document.getElementById('tongueHint');
+    const hybridUpperLip = document.getElementById('upperLip');
+    const hybridLowerLip = document.getElementById('lowerLip');
+    const hybridMouthMidline = document.getElementById('mouthMidline');
+
+    // Elementos do painel ?debug=1
+    const debugCalibrationPanel = document.getElementById('debugCalibrationPanel');
+    const debugPanelBody = document.getElementById('debugPanelBody');
+    const btnDebugReset = document.getElementById('btnDebugReset');
+    const btnDebugCollapse = document.getElementById('btnDebugCollapse');
+    const dbgOpenness = document.getElementById('dbgOpenness');
+    const dbgRoundness = document.getElementById('dbgRoundness');
+    const dbgCavityPx = document.getElementById('dbgCavityPx');
+    const dbgNormEnergy = document.getElementById('dbgNormEnergy');
+    const dbgSliderGain = document.getElementById('dbgSliderGain');
+    const dbgSliderMaxOpen = document.getElementById('dbgSliderMaxOpen');
+    const dbgSliderSmooth = document.getElementById('dbgSliderSmooth');
+    const dbgOutGain = document.getElementById('dbgOutGain');
+    const dbgOutMaxOpen = document.getElementById('dbgOutMaxOpen');
+    const dbgOutSmooth = document.getElementById('dbgOutSmooth');
 
     const avatarIdle = document.getElementById('avatarIdle');
     const avatarTalkHalf = document.getElementById('avatarTalkHalf');
@@ -724,10 +1237,21 @@
       }, ms);
     }
 
+    function getActiveAvatarRenderer() {
+      if (displayMode !== 'avatar') return null;
+      if (avatarStyle === 'hybrid' && hybridAvailable) return 'hybrid';
+      if (portraitAvailable) return 'portrait';
+      if (hybridAvailable) return 'hybrid';
+      return null;
+    }
+
     function applyDisplayMode() {
-      const useAvatar = avatarAvailable && displayMode === 'avatar';
+      const renderer = getActiveAvatarRenderer();
+      const useAvatar = Boolean(renderer);
       avatarStage.hidden = !useAvatar;
       minimalStage.hidden = useAvatar;
+      hybridAvatarFrame.hidden = renderer !== 'hybrid';
+      portraitAvatarFrame.hidden = renderer !== 'portrait';
 
       if (!avatarAvailable) {
         btnToggleView.textContent = 'Minimalista (auto)';
@@ -745,11 +1269,35 @@
         btnToggleView.setAttribute('aria-pressed', 'true');
         btnToggleView.disabled = false;
       }
+
+      btnToggleAvatarStyle.hidden = !useAvatar;
+      if (useAvatar) {
+        if (!hybridAvailable) {
+          btnToggleAvatarStyle.textContent = 'Retrato Vivo';
+          btnToggleAvatarStyle.dataset.active = 'portrait';
+          btnToggleAvatarStyle.setAttribute('aria-pressed', 'true');
+          btnToggleAvatarStyle.disabled = true;
+          btnToggleAvatarStyle.title = 'Avatar Híbrido indisponível — fallback automático para Retrato Vivo';
+        } else if (renderer === 'hybrid') {
+          btnToggleAvatarStyle.textContent = 'Híbrido';
+          btnToggleAvatarStyle.dataset.active = 'hybrid';
+          btnToggleAvatarStyle.setAttribute('aria-pressed', 'false');
+          btnToggleAvatarStyle.disabled = false;
+          btnToggleAvatarStyle.title = 'Alternar para Retrato Vivo';
+        } else {
+          btnToggleAvatarStyle.textContent = 'Retrato Vivo';
+          btnToggleAvatarStyle.dataset.active = 'portrait';
+          btnToggleAvatarStyle.setAttribute('aria-pressed', 'true');
+          btnToggleAvatarStyle.disabled = false;
+          btnToggleAvatarStyle.title = 'Alternar para Avatar Híbrido';
+        }
+      }
+
       applyLipSyncUI();
     }
 
     function applyLipSyncUI() {
-      const showToggle = avatarAvailable && displayMode === 'avatar';
+      const showToggle = getActiveAvatarRenderer() === 'portrait';
       btnToggleLipSync.hidden = !showToggle;
       btnToggleLipSync.disabled = !showToggle;
       btnToggleLipSync.dataset.active = lipSyncEnabled ? 'on' : 'off';
@@ -769,10 +1317,25 @@
       displayMode = displayMode === 'avatar' ? 'minimal' : 'avatar';
       localStorage.setItem(DISPLAY_MODE_KEY, displayMode);
       applyDisplayMode();
+      applyVisualStateUI();
+    });
+
+    btnToggleAvatarStyle.addEventListener('click', async () => {
+      if (!hybridAvailable || displayMode !== 'avatar') return;
+      avatarStyle = avatarStyle === 'hybrid' ? 'portrait' : 'hybrid';
+      localStorage.setItem(AVATAR_STYLE_KEY, avatarStyle);
+      if (avatarStyle === 'portrait') {
+        await ensurePortraitAssetsLoaded();
+      } else {
+        stopBlinkNow();
+        setMouthState('closed', true);
+      }
+      applyDisplayMode();
+      applyVisualStateUI();
     });
 
     btnToggleLipSync.addEventListener('click', async () => {
-      if (!avatarAvailable || displayMode !== 'avatar') return;
+      if (getActiveAvatarRenderer() !== 'portrait') return;
       lipSyncEnabled = !lipSyncEnabled;
       localStorage.setItem(LIP_SYNC_KEY, lipSyncEnabled ? 'true' : 'false');
       applyLipSyncUI();
@@ -822,26 +1385,59 @@
       return lipSyncLoadPromise;
     }
 
-    async function initAvatarAssets() {
-      const idleOk = await decodeImageElement(avatarIdle);
-      avatarAssets.idle = idleOk;
-      if (!idleOk) {
-        avatarAvailable = false;
+    function ensurePortraitAssetsLoaded() {
+      if (portraitLoadPromise) return portraitLoadPromise;
+      portraitLoadPromise = (async () => {
+        const idleOk = await decodeImageElement(avatarIdle, '/static/avatar/sofia_idle.png?v=2');
+        avatarAssets.idle = idleOk;
+        portraitAvailable = idleOk;
+        if (!idleOk) {
+          avatarAvailable = hybridAvailable || portraitAvailable;
+          applyDisplayMode();
+          return false;
+        }
+
+        const [blinkOk, thinkingOk] = await Promise.all([
+          decodeImageElement(avatarBlink, '/static/avatar/sofia_blink.png?v=2'),
+          preloadOptionalLayer(avatarThinking, '/static/avatar/sofia_thinking.png?v=2'),
+        ]);
+
+        avatarAssets.blink = blinkOk;
+        avatarAssets.thinking = thinkingOk;
+        if (lipSyncEnabled) {
+          await ensureLipSyncAssetsLoaded();
+        }
+        avatarAvailable = hybridAvailable || portraitAvailable;
         applyDisplayMode();
-        return;
+        applyVisualStateUI();
+        return true;
+      })();
+      return portraitLoadPromise;
+    }
+
+    function activateHybridFallbackToPortrait() {
+      if (!hybridAvailable) return;
+      hybridAvailable = false;
+      ensurePortraitAssetsLoaded().finally(() => {
+        avatarAvailable = hybridAvailable || portraitAvailable;
+        applyDisplayMode();
+        applyVisualStateUI();
+      });
+    }
+
+    hybridAvatarBase.addEventListener('error', activateHybridFallbackToPortrait);
+
+    async function initAvatarAssets() {
+      const hybridOk = await decodeImageElement(hybridAvatarBase);
+      hybridAvailable = hybridOk;
+
+      if (!hybridOk || avatarStyle === 'portrait') {
+        await ensurePortraitAssetsLoaded();
       }
 
-      const [blinkOk, thinkingOk] = await Promise.all([
-        decodeImageElement(avatarBlink),
-        preloadOptionalLayer(avatarThinking, '/static/avatar/sofia_thinking.png?v=2'),
-      ]);
-
-      avatarAssets.blink = blinkOk;
-      avatarAssets.thinking = thinkingOk;
-      if (lipSyncEnabled) {
-        await ensureLipSyncAssetsLoaded();
-      }
+      avatarAvailable = hybridAvailable || portraitAvailable;
       applyDisplayMode();
+      applyVisualStateUI();
     }
 
     function computeVisualState() {
@@ -889,10 +1485,31 @@
         : state === 'listening' ? 'orb listening'
         : 'orb';
 
-      if (avatarAssets.thinking) {
+      if (avatarAssets.thinking && getActiveAvatarRenderer() === 'portrait') {
         const showThinking = (state === 'thinking' || state === 'calendar') && !isAiPlaying;
         avatarThinking.classList.toggle('is-active', showThinking);
         if (showThinking && isBlinking) stopBlinkNow();
+      } else {
+        avatarThinking.classList.remove('is-active');
+      }
+
+      if (state === 'thinking' || state === 'calendar') {
+        avatarStage.style.setProperty('--breath-duration', '6.8s');
+        avatarStage.style.setProperty('--posture-y', '-2.2px');
+        avatarStage.style.setProperty('--posture-rot', '0.45deg');
+        if (hybridBlinkActive) {
+          hybridBlinkActive = false;
+          hybridBlinkProgress = 0;
+          renderHybridEyelids(0);
+        }
+      } else if (state === 'speaking') {
+        avatarStage.style.setProperty('--breath-duration', '4.8s');
+        avatarStage.style.setProperty('--posture-y', '0px');
+        avatarStage.style.setProperty('--posture-rot', '0deg');
+      } else {
+        avatarStage.style.setProperty('--breath-duration', '5s');
+        avatarStage.style.setProperty('--posture-y', '0px');
+        avatarStage.style.setProperty('--posture-rot', '0deg');
       }
 
       if (state !== 'speaking') {
@@ -932,7 +1549,7 @@
     }
 
     function canBlinkNow() {
-      if (!avatarAvailable || displayMode !== 'avatar' || !avatarAssets.blink) return false;
+      if (getActiveAvatarRenderer() !== 'portrait' || !avatarAssets.blink) return false;
       if (avatarAssets.thinking && avatarThinking.classList.contains('is-active')) return false;
       if (lipSyncEnabled && isAiPlaying && (mouthState === 'open' || emaVoice >= 0.18)) return false;
       return true;
@@ -942,6 +1559,15 @@
       if (blinkScheduleTimer) clearTimeout(blinkScheduleTimer);
       const delayMs = 3200 + Math.random() * 3300;
       blinkScheduleTimer = setTimeout(() => {
+        const renderer = getActiveAvatarRenderer();
+        if (renderer === 'hybrid') {
+          if (!document.hidden && visualState !== 'thinking' && visualState !== 'calendar' && hybridOpenness < 0.72 && !hybridBlinkActive) {
+            hybridBlinkActive = true;
+            hybridBlinkStartMs = performance.now();
+          }
+          scheduleNextBlink();
+          return;
+        }
         if (canBlinkNow() && !document.hidden) {
           isBlinking = true;
           avatarBlink.classList.add('is-active');
@@ -969,6 +1595,7 @@
       nextPlayTime = 0;
       isAiPlaying = false;
       emaVoice = 0;
+      korePeakLevel = Math.max(0.28, korePeakLevel * 0.85);
       setMouthState('closed', true);
       if (ws && ws.readyState === WebSocket.OPEN) {
         serverState = 'listening';
@@ -1120,23 +1747,347 @@
       ctx.restore();
     }
 
+    function mixHex(hexA, hexB, t) {
+      const a = parseInt(hexA.slice(1), 16);
+      const b = parseInt(hexB.slice(1), 16);
+      const ar = (a >> 16) & 255, ag = (a >> 8) & 255, ab = a & 255;
+      const br = (b >> 16) & 255, bg = (b >> 8) & 255, bb = b & 255;
+      const r = Math.round(ar + (br - ar) * t);
+      const g = Math.round(ag + (bg - ag) * t);
+      const bl = Math.round(ab + (bb - ab) * t);
+      return `#${((1 << 24) + (r << 16) + (g << 8) + bl).toString(16).slice(1)}`;
+    }
+
+    function applyHybridStaticCalibration() {
+      hybridCavityStop0.setAttribute('stop-color', mixHex('#753632', '#260e10', HYBRID_CAVITY_CONTRAST));
+      hybridCavityStop1.setAttribute('stop-color', mixHex('#86403a', '#2b1012', HYBRID_CAVITY_CONTRAST));
+      hybridCavityStop2.setAttribute('stop-color', mixHex('#934840', '#2e1113', HYBRID_CAVITY_CONTRAST));
+    }
+
+    function syncDebugPanelControls() {
+      if (!isDebugMode) return;
+      hybridGain = parseFloat(dbgSliderGain.value);
+      hybridMaxOpen = parseFloat(dbgSliderMaxOpen.value);
+      hybridSmooth = parseFloat(dbgSliderSmooth.value);
+      dbgOutGain.value = `${hybridGain.toFixed(2)}×`;
+      dbgOutMaxOpen.value = hybridMaxOpen.toFixed(2);
+      dbgOutSmooth.value = `${hybridSmooth.toFixed(2)}×`;
+    }
+
+    function initDebugMode() {
+      if (!isDebugMode || !debugCalibrationPanel) return;
+      debugCalibrationPanel.hidden = false;
+      dbgSliderGain.addEventListener('input', syncDebugPanelControls);
+      dbgSliderMaxOpen.addEventListener('input', syncDebugPanelControls);
+      dbgSliderSmooth.addEventListener('input', syncDebugPanelControls);
+      btnDebugReset.addEventListener('click', () => {
+        dbgSliderGain.value = '1.00';
+        dbgSliderMaxOpen.value = '1.00';
+        dbgSliderSmooth.value = '1.00';
+        syncDebugPanelControls();
+      });
+      btnDebugCollapse.addEventListener('click', () => {
+        const nextHidden = !debugPanelBody.hidden;
+        debugPanelBody.hidden = nextHidden;
+        btnDebugCollapse.textContent = nextHidden ? 'Mostrar' : 'Ocultar';
+      });
+      syncDebugPanelControls();
+    }
+
+    function sampleKoreAudio() {
+      if (!audioAnalyser || !frequencyData) {
+        return { open: 0, round: 0.20, normEnergy: 0 };
+      }
+
+      const sr = (audioCtx && audioCtx.sampleRate) ? audioCtx.sampleRate : 24000;
+      const binHz = sr / audioAnalyser.fftSize;
+
+      const lowStart = Math.max(1, Math.floor(250 / binHz));
+      const lowEnd = Math.max(lowStart + 1, Math.floor(900 / binHz));
+      const highStart = Math.max(lowEnd + 1, Math.floor(1000 / binHz));
+      const highEnd = Math.min(frequencyData.length - 1, Math.ceil(3000 / binHz));
+
+      let lowSq = 0, lowCount = 0;
+      for (let i = lowStart; i <= lowEnd; i++) {
+        const v = frequencyData[i] / 255;
+        lowSq += v * v;
+        lowCount++;
+      }
+
+      let highSq = 0, highCount = 0;
+      for (let i = highStart; i <= highEnd; i++) {
+        const v = frequencyData[i] / 255;
+        highSq += v * v;
+        highCount++;
+      }
+
+      const lowMidRms = lowCount ? Math.sqrt(lowSq / lowCount) : 0;
+      const midHighRms = highCount ? Math.sqrt(highSq / highCount) : 0;
+      const vocalEnergy = lowMidRms * 0.52 + midHighRms * 0.48;
+
+      if (vocalEnergy < 0.015) {
+        koreNoiseFloor = Math.max(0.008, koreNoiseFloor * 0.94 + vocalEnergy * 0.06);
+        korePeakLevel = Math.max(koreNoiseFloor + 0.14, korePeakLevel * 0.997);
+      } else {
+        if (vocalEnergy < koreNoiseFloor) {
+          koreNoiseFloor = Math.max(0.008, koreNoiseFloor * 0.92 + vocalEnergy * 0.08);
+        } else {
+          koreNoiseFloor = Math.min(0.08, koreNoiseFloor * 0.9985 + vocalEnergy * 0.0015);
+        }
+        if (vocalEnergy > korePeakLevel) {
+          korePeakLevel = korePeakLevel * 0.78 + vocalEnergy * 0.22;
+        } else {
+          korePeakLevel = Math.max(koreNoiseFloor + 0.14, korePeakLevel * 0.9965);
+        }
+      }
+
+      const span = Math.max(0.10, korePeakLevel - koreNoiseFloor);
+      const normEnergy = Math.max(0, Math.min(1.25, (vocalEnergy - koreNoiseFloor * 1.25) / span));
+      const targetOpen = normEnergy < 0.07 ? 0 : Math.min(0.95, Math.pow(normEnergy, 0.88) * 0.84);
+
+      const totalBand = lowMidRms + midHighRms;
+      const lowRatio = totalBand > 0.015 ? (lowMidRms / totalBand) : 0.44;
+      const targetRound = totalBand > 0.015
+        ? Math.max(0.10, Math.min(0.92, (lowRatio - 0.34) * 2.1))
+        : 0.20;
+
+      return { open: targetOpen, round: targetRound, normEnergy };
+    }
+
+    function renderHybridEyelids(progress) {
+      if (progress <= 0.005) {
+        hybridEyelidsGroup.setAttribute('opacity', '0');
+        return;
+      }
+      hybridEyelidsGroup.setAttribute('opacity', '1');
+      const lidBottomL = 476 + progress * 31;
+      const lidCurveL = lidBottomL + progress * 4.5;
+      hybridLeftLidShape.setAttribute('d', `M 332 470 L 414 470 L 414 ${lidBottomL.toFixed(1)} Q 373 ${lidCurveL.toFixed(1)} 332 ${lidBottomL.toFixed(1)} Z`);
+      hybridLeftLidLash.setAttribute('d', `M 336 ${lidBottomL.toFixed(1)} Q 373 ${(lidCurveL + 1.2).toFixed(1)} 409 ${lidBottomL.toFixed(1)}`);
+
+      const lidBottomR = 476 + progress * 31;
+      const lidCurveR = lidBottomR + progress * 4.5;
+      hybridRightLidShape.setAttribute('d', `M 484 470 L 566 470 L 566 ${lidBottomR.toFixed(1)} Q 525 ${lidCurveR.toFixed(1)} 484 ${lidBottomR.toFixed(1)} Z`);
+      hybridRightLidLash.setAttribute('d', `M 489 ${lidBottomR.toFixed(1)} Q 525 ${(lidCurveR + 1.2).toFixed(1)} 562 ${lidBottomR.toFixed(1)}`);
+    }
+
+    function renderHybridMouth(openVal, roundVal) {
+      if (openVal <= 0.008) {
+        hybridMouthGroup.setAttribute('opacity', '0');
+        hybridLastCavityPx = 0;
+        return;
+      }
+      const groupAlpha = Math.min(1, (openVal - 0.008) / 0.038);
+      hybridMouthGroup.setAttribute('opacity', groupAlpha.toFixed(3));
+
+      const cx = 450;
+      const o = Math.max(0, Math.min(1.65, openVal));
+      const r = Math.max(0, Math.min(1, roundVal));
+
+      const halfW = 68 - r * 14 - Math.min(1.2, o) * 4.5;
+      const xL = cx - halfW;
+      const xR = cx + halfW;
+
+      const yCorner = 637.3 + Math.min(1.4, o) * 1.4 + r * 1.0;
+      const yUpperPeak = 632.0 - Math.min(1.2, o) * 2.8;
+      const yUpperDip = 634.0 - Math.min(1.2, o) * 2.4;
+      const upperInnerLift = o * (3.8 + (1 - r) * 0.8);
+      const yUpperInner = 648.0 - upperInnerLift;
+
+      const lowerInnerDrop = o * (30.5 + r * 4.0);
+      const yLowerInner = 648.0 + lowerInnerDrop;
+      const cavityHeight = Math.max(0, yLowerInner - yUpperInner);
+      hybridLastCavityPx = cavityHeight;
+
+      const lowerLipThick = 31.0 - Math.min(1.4, o) * 6.0;
+      const yLowerOuter = Math.min(722.0, yLowerInner + lowerLipThick);
+
+      const patchHalfW = Math.min(69.2, halfW + 2.2);
+      const patchBot = Math.min(731.0, Math.max(688.0, yLowerOuter + 13.0));
+      hybridMouthSkinPatch.setAttribute(
+        'd',
+        `M ${(cx - patchHalfW).toFixed(1)} 638 ` +
+        `C ${(cx - patchHalfW + 10).toFixed(1)} 627 ${(cx - 24).toFixed(1)} 627 ${cx} 629 ` +
+        `C ${(cx + 24).toFixed(1)} 627 ${(cx + patchHalfW - 10).toFixed(1)} 627 ${(cx + patchHalfW).toFixed(1)} 638 ` +
+        `C ${(cx + patchHalfW - 4).toFixed(1)} ${(patchBot - 18).toFixed(1)} ${(cx + 36).toFixed(1)} ${patchBot.toFixed(1)} ${cx} ${patchBot.toFixed(1)} ` +
+        `C ${(cx - 36).toFixed(1)} ${patchBot.toFixed(1)} ${(cx - patchHalfW + 4).toFixed(1)} ${(patchBot - 18).toFixed(1)} ${(cx - patchHalfW).toFixed(1)} 638 Z`
+      );
+
+      const shW = halfW * 0.62;
+      const shY = Math.min(723.0, yLowerOuter - 1.5);
+      hybridLowerLipShadow.setAttribute(
+        'd',
+        `M ${(cx - shW).toFixed(1)} ${shY.toFixed(1)} Q ${cx} ${(shY + 11).toFixed(1)} ${(cx + shW).toFixed(1)} ${shY.toFixed(1)} Q ${cx} ${(shY + 6).toFixed(1)} ${(cx - shW).toFixed(1)} ${shY.toFixed(1)} Z`
+      );
+      hybridLowerLipShadow.setAttribute('opacity', (0.42 + Math.min(0.28, o * 0.22)).toFixed(2));
+
+      const cavL = xL + 9 + r * 5;
+      const cavR = xR - 9 - r * 5;
+      const cavTopCtrlY = yUpperInner - o * 2.2;
+      const cavBotCtrlY = yLowerInner + Math.min(8.5, o * 5.8);
+      const cavCornerY = yCorner + 2.8 + o * 1.4;
+      const cavPath =
+        `M ${cavL.toFixed(1)} ${cavCornerY.toFixed(1)} ` +
+        `Q ${cx} ${cavTopCtrlY.toFixed(1)} ${cavR.toFixed(1)} ${cavCornerY.toFixed(1)} ` +
+        `C ${(cavR - 5).toFixed(1)} ${(yLowerInner - 4).toFixed(1)} ${(cx + 26).toFixed(1)} ${cavBotCtrlY.toFixed(1)} ${cx} ${cavBotCtrlY.toFixed(1)} ` +
+        `C ${(cx - 26).toFixed(1)} ${cavBotCtrlY.toFixed(1)} ${(cavL + 5).toFixed(1)} ${(yLowerInner - 4).toFixed(1)} ${cavL.toFixed(1)} ${cavCornerY.toFixed(1)} Z`;
+      hybridMouthCavity.setAttribute('d', cavPath);
+      hybridCavityClipPath.setAttribute('d', cavPath);
+
+      const tongueFade = Math.max(0, Math.min(1, (o - 0.45) / 0.25));
+      hybridTongueHint.setAttribute('cy', (yLowerInner - 1.0).toFixed(1));
+      hybridTongueHint.setAttribute('rx', (28 - r * 5).toFixed(1));
+      hybridTongueHint.setAttribute('ry', (7 + Math.min(1.2, o) * 5.5).toFixed(1));
+      hybridTongueHint.setAttribute('opacity', (tongueFade * 0.80).toFixed(2));
+
+      const teethFade = Math.max(0, Math.min(1, (o - 0.15) / 0.14));
+      const teethTop = yUpperInner - 4.0;
+      const teethHeight = Math.max(4.0, cavityHeight * (0.37 - r * 0.05));
+      const teethBottom = yUpperInner + teethHeight;
+      const teethHalfW = (cavR - cavL) * 0.46;
+      hybridUpperTeeth.setAttribute(
+        'd',
+        `M ${(cx - teethHalfW).toFixed(1)} ${teethTop.toFixed(1)} ` +
+        `Q ${cx} ${(teethTop - 2.0).toFixed(1)} ${(cx + teethHalfW).toFixed(1)} ${teethTop.toFixed(1)} ` +
+        `L ${(cx + teethHalfW - 2).toFixed(1)} ${teethBottom.toFixed(1)} ` +
+        `Q ${cx} ${(teethBottom + 2.0).toFixed(1)} ${(cx - teethHalfW + 2).toFixed(1)} ${teethBottom.toFixed(1)} Z`
+      );
+      hybridUpperTeeth.setAttribute('opacity', (teethFade * HYBRID_TEETH_VIS * 0.96).toFixed(2));
+
+      const innerShadowDepth = Math.min(11.5, Math.max(3.0, cavityHeight * 0.28));
+      hybridUpperInnerShadow.setAttribute(
+        'd',
+        `M ${cavL.toFixed(1)} ${(cavCornerY - 3).toFixed(1)} ` +
+        `Q ${cx} ${cavTopCtrlY.toFixed(1)} ${cavR.toFixed(1)} ${(cavCornerY - 3).toFixed(1)} ` +
+        `L ${cavR.toFixed(1)} ${(yUpperInner + innerShadowDepth).toFixed(1)} ` +
+        `Q ${cx} ${(yUpperInner + innerShadowDepth + 2.5).toFixed(1)} ${cavL.toFixed(1)} ${(yUpperInner + innerShadowDepth).toFixed(1)} Z`
+      );
+      hybridUpperInnerShadow.setAttribute('opacity', (0.35 + HYBRID_CAVITY_CONTRAST * 0.60).toFixed(2));
+
+      const upPath =
+        `M ${xL.toFixed(1)} ${yCorner.toFixed(1)} ` +
+        `C ${(xL + 22).toFixed(1)} ${(yCorner + 0.5).toFixed(1)} ${(cx - 24).toFixed(1)} ${yUpperPeak.toFixed(1)} ${(cx - 11).toFixed(1)} ${yUpperPeak.toFixed(1)} ` +
+        `C ${(cx - 5).toFixed(1)} ${yUpperPeak.toFixed(1)} ${(cx - 2).toFixed(1)} ${yUpperDip.toFixed(1)} ${cx} ${yUpperDip.toFixed(1)} ` +
+        `C ${(cx + 2).toFixed(1)} ${yUpperDip.toFixed(1)} ${(cx + 5).toFixed(1)} ${yUpperPeak.toFixed(1)} ${(cx + 11).toFixed(1)} ${yUpperPeak.toFixed(1)} ` +
+        `C ${(cx + 24).toFixed(1)} ${yUpperPeak.toFixed(1)} ${(xR - 22).toFixed(1)} ${(yCorner + 0.5).toFixed(1)} ${xR.toFixed(1)} ${yCorner.toFixed(1)} ` +
+        `C ${(xR - 20).toFixed(1)} ${(yCorner + 6.5).toFixed(1)} ${(cx + 22).toFixed(1)} ${yUpperInner.toFixed(1)} ${cx} ${yUpperInner.toFixed(1)} ` +
+        `C ${(cx - 22).toFixed(1)} ${yUpperInner.toFixed(1)} ${(xL + 20).toFixed(1)} ${(yCorner + 6.5).toFixed(1)} ${xL.toFixed(1)} ${yCorner.toFixed(1)} Z`;
+      hybridUpperLip.setAttribute('d', upPath);
+
+      const lowInnerEdgeL = xL + 3;
+      const lowInnerEdgeR = xR - 3;
+      const lowCtrlL = cx - halfW * 0.42;
+      const lowCtrlR = cx + halfW * 0.42;
+      const lowPath =
+        `M ${lowInnerEdgeL.toFixed(1)} ${(yCorner + 1.4).toFixed(1)} ` +
+        `C ${(xL + 22).toFixed(1)} ${(yCorner + 7 + o * 8).toFixed(1)} ${(cx - 22).toFixed(1)} ${yLowerInner.toFixed(1)} ${cx} ${yLowerInner.toFixed(1)} ` +
+        `C ${(cx + 22).toFixed(1)} ${yLowerInner.toFixed(1)} ${(xR - 22).toFixed(1)} ${(yCorner + 7 + o * 8).toFixed(1)} ${lowInnerEdgeR.toFixed(1)} ${(yCorner + 1.4).toFixed(1)} ` +
+        `C ${(xR - 12).toFixed(1)} ${(yCorner + 20 + o * 14).toFixed(1)} ${lowCtrlR.toFixed(1)} ${yLowerOuter.toFixed(1)} ${cx} ${yLowerOuter.toFixed(1)} ` +
+        `C ${lowCtrlL.toFixed(1)} ${yLowerOuter.toFixed(1)} ${(xL + 12).toFixed(1)} ${(yCorner + 20 + o * 14).toFixed(1)} ${lowInnerEdgeL.toFixed(1)} ${(yCorner + 1.4).toFixed(1)} Z`;
+      hybridLowerLip.setAttribute('d', lowPath);
+
+      hybridMouthMidline.setAttribute(
+        'd',
+        `M ${xL.toFixed(1)} ${yCorner.toFixed(1)} C ${(xL + 22).toFixed(1)} ${(yCorner + 6).toFixed(1)} ${(cx - 20).toFixed(1)} ${yUpperInner.toFixed(1)} ${cx} ${yUpperInner.toFixed(1)} C ${(cx + 20).toFixed(1)} ${yUpperInner.toFixed(1)} ${(xR - 22).toFixed(1)} ${(yCorner + 6).toFixed(1)} ${xR.toFixed(1)} ${yCorner.toFixed(1)}`
+      );
+      hybridMouthMidline.setAttribute('stroke-opacity', Math.max(0.22, 0.95 - o * 0.72).toFixed(2));
+    }
+
+    function renderHybridRings(nowSec, energy, isThinking) {
+      const strokeUrl = isThinking ? 'url(#ringWarmThinking)' : 'url(#ringIndigoChampagne)';
+      hybridRingInner.setAttribute('stroke', strokeUrl);
+      hybridRingMid.setAttribute('stroke', strokeUrl);
+      hybridRingOuter.setAttribute('stroke', strokeUrl);
+
+      const calmPulse = 0.5 + 0.5 * Math.sin(nowSec * (isThinking ? 1.6 : 2.2));
+      const baseOp = isThinking ? (0.28 + calmPulse * 0.14) : (0.16 + energy * 0.52 + calmPulse * 0.06);
+      hybridRingsGroup.setAttribute('opacity', Math.min(0.86, baseOp).toFixed(3));
+
+      const wInner = 4.2 + energy * 4.5 + calmPulse * 0.8;
+      const wMid = 3.2 + energy * 3.6 + calmPulse * 0.6;
+      const wOuter = 3.8 + energy * 4.2 + calmPulse * 0.7;
+      hybridRingInner.setAttribute('stroke-width', wInner.toFixed(2));
+      hybridRingMid.setAttribute('stroke-width', wMid.toFixed(2));
+      hybridRingOuter.setAttribute('stroke-width', wOuter.toFixed(2));
+    }
+
     function animateVisuals(nowMs) {
       requestAnimationFrame(animateVisuals);
 
+      const now = nowMs || performance.now();
+      const t = now * 0.001;
+      const reduceMotion = Boolean(reducedMotionQuery && reducedMotionQuery.matches);
       const hasAudioPlaying = Boolean(audioAnalyser && timeDomainData && frequencyData && isAiPlaying);
+
+      let targetOpen = 0;
+      let targetRound = 0.20;
       if (hasAudioPlaying) {
         const voiceEnergy = computeVoiceEnergy();
         const alpha = voiceEnergy > emaVoice ? 0.42 : 0.22;
         emaVoice = emaVoice * (1 - alpha) + voiceEnergy * alpha;
+
+        const koreSample = sampleKoreAudio();
+        hybridLastNormEnergy = koreSample.normEnergy;
+        targetOpen = Math.min(1.65, koreSample.open * hybridGain * hybridMaxOpen);
+        targetRound = koreSample.round;
       } else {
         emaVoice *= 0.78;
         if (emaVoice < 0.003) emaVoice = 0;
+        hybridLastNormEnergy = 0;
       }
 
-      const speakingEnergy = Math.min(1, emaVoice * 1.9);
+      const smoothInv = 1 / Math.max(0.3, hybridSmooth);
+      const riseAlpha = Math.min(0.75, 0.35 * smoothInv);
+      const fallAlpha = Math.min(0.65, 0.18 * smoothInv);
+      const alphaOpen = targetOpen > hybridOpenness ? riseAlpha : fallAlpha;
+      hybridOpenness = hybridOpenness * (1 - alphaOpen) + targetOpen * alphaOpen;
+      if (hybridOpenness < 0.003 && targetOpen === 0) hybridOpenness = 0;
+      hybridRoundness = hybridRoundness * 0.82 + targetRound * 0.18;
 
-      // Halo, micro-movimento e lip-sync opcional do Avatar 2D
-      if (avatarAvailable && displayMode === 'avatar') {
+      const renderer = getActiveAvatarRenderer();
+      const speakingEnergy = renderer === 'hybrid'
+        ? Math.min(1, Math.max(hybridOpenness * 1.1, emaVoice * 1.6))
+        : Math.min(1, emaVoice * 1.9);
+
+      if (renderer === 'hybrid') {
+        const isThinkingState = visualState === 'thinking' || visualState === 'calendar';
+        const baseOpacity = visualState === 'speaking' ? 0.44
+          : isThinkingState ? 0.52
+          : visualState === 'listening' ? 0.38
+          : 0.26;
+        const haloScale = 1 + speakingEnergy * 0.14;
+        const haloOpacity = Math.min(0.85, baseOpacity + speakingEnergy * 0.34);
+        avatarStage.style.setProperty('--halo-scale', haloScale.toFixed(3));
+        avatarStage.style.setProperty('--halo-opacity', haloOpacity.toFixed(3));
+
+        if (!reduceMotion && hasAudioPlaying && visualState === 'speaking') {
+          const amp = Math.min(1, hybridOpenness * 1.4);
+          const rot = Math.sin(t * 2.2) * 0.4 * amp;
+          const dy = -1.2 * amp;
+          avatarStage.style.setProperty('--speech-rot', `${rot.toFixed(3)}deg`);
+          avatarStage.style.setProperty('--speech-y', `${dy.toFixed(2)}px`);
+        } else {
+          avatarStage.style.setProperty('--speech-rot', '0deg');
+          avatarStage.style.setProperty('--speech-y', '0px');
+        }
+
+        if (hybridBlinkActive && !isThinkingState) {
+          const elapsed = now - hybridBlinkStartMs;
+          if (elapsed >= HYBRID_BLINK_TOTAL_MS) {
+            hybridBlinkActive = false;
+            hybridBlinkProgress = 0;
+          } else {
+            hybridBlinkProgress = Math.sin(Math.PI * (elapsed / HYBRID_BLINK_TOTAL_MS));
+          }
+        } else {
+          hybridBlinkActive = false;
+          hybridBlinkProgress = 0;
+        }
+
+        renderHybridEyelids(hybridBlinkProgress);
+        renderHybridMouth(hybridOpenness, hybridRoundness);
+        renderHybridRings(t, isThinkingState ? 0.18 : Math.min(1, hybridOpenness * 1.15), isThinkingState);
+      } else if (renderer === 'portrait') {
         const baseOpacity = visualState === 'speaking' ? 0.44
           : (visualState === 'thinking' || visualState === 'calendar') ? 0.52
           : visualState === 'listening' ? 0.38
@@ -1146,7 +2097,6 @@
         avatarStage.style.setProperty('--halo-scale', haloScale.toFixed(3));
         avatarStage.style.setProperty('--halo-opacity', haloOpacity.toFixed(3));
 
-        const t = (nowMs || performance.now()) * 0.001;
         let microX = 0;
         let microY = 0;
         let microRot = 0;
@@ -1188,10 +2138,10 @@
         }
       }
 
-      drawVoiceWave(nowMs, hasAudioPlaying);
+      drawVoiceWave(now, hasAudioPlaying);
 
       // Orbe do Modo Minimalista
-      if (displayMode === 'minimal' || !avatarAvailable) {
+      if (!renderer) {
         if (hasAudioPlaying && visualState === 'speaking') {
           const scale = 1 + speakingEnergy * 0.34;
           const glow = 42 + speakingEnergy * 52;
@@ -1204,6 +2154,13 @@
           orb.style.removeProperty('transform');
           orb.style.removeProperty('box-shadow');
         }
+      }
+
+      if (isDebugMode) {
+        dbgOpenness.textContent = hybridOpenness.toFixed(2);
+        dbgRoundness.textContent = hybridRoundness.toFixed(2);
+        dbgCavityPx.textContent = `${Math.round(hybridLastCavityPx)} px`;
+        dbgNormEnergy.textContent = hybridLastNormEnergy.toFixed(2);
       }
     }
 
@@ -1392,6 +2349,8 @@
           activeSources = [];
           isAiPlaying = false;
           nextPlayTime = 0;
+          koreNoiseFloor = 0.018;
+          korePeakLevel = 0.32;
           activeTools.clear();
           serverState = 'idle';
           setWakeLock(false);
@@ -1487,6 +2446,8 @@
     btnPtt.addEventListener('mouseup', () => { isPttActive = false; btnPtt.classList.remove('active'); });
 
     setActiveVoiceFromUrlOrStorage();
+    applyHybridStaticCalibration();
+    initDebugMode();
     applyDisplayMode();
     applyVisualStateUI();
     initAvatarAssets();
