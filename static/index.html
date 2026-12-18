@@ -130,6 +130,11 @@
       border-color: rgba(165, 180, 252, 0.34);
     }
 
+    button.pill-control[data-active="orb3d"] {
+      color: #a5f3fc;
+      border-color: rgba(125, 211, 252, 0.34);
+    }
+
     button.pill-control[hidden] {
       display: none;
     }
@@ -213,6 +218,38 @@
       justify-content: center;
       gap: 12px;
       padding: 6px 0;
+    }
+
+    .orb3d-stage {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: min(78vw, 310px, 44vh);
+      width: min(78vw, 310px, 44dvh);
+      height: min(78vw, 310px, 44vh);
+      height: min(78vw, 310px, 44dvh);
+      flex-shrink: 0;
+      touch-action: manipulation;
+    }
+
+    .orb3d-stage[hidden] {
+      display: none;
+    }
+
+    .orb3d-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      background: transparent;
+      border: none;
+      pointer-events: none;
+    }
+
+    .orb3d-canvas[hidden] {
+      display: none;
     }
 
     .avatar-stage {
@@ -604,6 +641,12 @@
     }
 
     @media (max-height: 680px) {
+      .orb3d-stage {
+        width: min(70vw, 256px, 40vh);
+        width: min(70vw, 256px, 40dvh);
+        height: min(70vw, 256px, 40vh);
+        height: min(70vw, 256px, 40dvh);
+      }
       .avatar-frame {
         width: min(58vw, 214px, calc(37vh * 0.75));
         width: min(58vw, 214px, calc(37dvh * 0.75));
@@ -615,6 +658,12 @@
 
     @media (max-height: 580px) {
       body { padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+      .orb3d-stage {
+        width: min(60vw, 200px, 34vh);
+        width: min(60vw, 200px, 34dvh);
+        height: min(60vw, 200px, 34vh);
+        height: min(60vw, 200px, 34dvh);
+      }
       .avatar-frame {
         width: min(50vw, 164px, calc(32vh * 0.75));
         width: min(50vw, 164px, calc(32dvh * 0.75));
@@ -705,9 +754,40 @@
 
     .debug-metrics {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 6px;
       margin-bottom: 10px;
+    }
+
+    .debug-presets {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    .debug-preset-btn {
+      padding: 5px 6px;
+      border-radius: 9999px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-muted);
+      font: inherit;
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: border-color 160ms ease, background 160ms ease, color 160ms ease;
+    }
+
+    .debug-preset-btn:hover {
+      border-color: rgba(255, 255, 255, 0.25);
+      color: var(--text-primary);
+    }
+
+    .debug-preset-btn.is-active {
+      border-color: rgba(125, 211, 252, 0.55);
+      background: rgba(56, 189, 248, 0.16);
+      color: #e0f2fe;
     }
 
     .debug-metric {
@@ -777,14 +857,14 @@
           <option value="Despina">Despina</option>
           <option value="Tova">Tova</option>
         </select>
-        <button id="btnToggleAvatarStyle" type="button" class="pill-control" aria-pressed="false" title="Alternar entre Avatar Híbrido e Retrato Vivo">
+        <button id="btnToggleAvatarStyle" type="button" class="pill-control" aria-pressed="false" title="Alternar entre Avatar Híbrido e Retrato Vivo" hidden>
           Híbrido
         </button>
-        <button id="btnToggleLipSync" type="button" class="pill-control" aria-pressed="false" title="Ativar ou desativar troca de boca (Lip-sync)">
+        <button id="btnToggleLipSync" type="button" class="pill-control" aria-pressed="false" title="Ativar ou desativar troca de boca (Lip-sync)" hidden>
           Lip-sync
         </button>
-        <button id="btnToggleView" type="button" class="pill-control" aria-pressed="false" title="Alternar entre Avatar 2D e Modo Minimalista">
-          Avatar 2D
+        <button id="btnToggleView" type="button" class="pill-control" data-active="orb3d" aria-pressed="false" title="Alternar entre Orbe 3D e Avatar 2D">
+          Orbe 3D
         </button>
       </div>
     </div>
@@ -792,7 +872,12 @@
   </header>
 
   <main class="stage-container">
-    <div id="avatarStage" class="avatar-stage" data-state="idle">
+    <div id="orb3dStage" class="orb3d-stage" data-state="idle">
+      <canvas id="orb3dCanvas" class="orb3d-canvas" aria-label="Orbe 3D reativo da Sofia"></canvas>
+      <canvas id="orb2dFallbackCanvas" class="orb3d-canvas" hidden aria-hidden="true"></canvas>
+    </div>
+
+    <div id="avatarStage" class="avatar-stage" data-state="idle" hidden>
       <div id="avatarHalo" class="avatar-halo"></div>
       <div id="hybridAvatarFrame" class="avatar-frame hybrid-frame">
         <div id="hybridAvatarPosture" class="hybrid-posture">
@@ -1010,7 +1095,7 @@
 
   <aside id="debugCalibrationPanel" class="debug-panel" hidden aria-label="Calibração ao vivo">
     <div class="debug-panel-head">
-      <span class="debug-panel-title">Debug Avatar</span>
+      <span class="debug-panel-title">Debug Orbe 3D</span>
       <div class="debug-panel-actions">
         <button id="btnDebugReset" type="button" class="debug-mini-btn">Reset</button>
         <button id="btnDebugCollapse" type="button" class="debug-mini-btn">Ocultar</button>
@@ -1018,43 +1103,61 @@
     </div>
     <div id="debugPanelBody" class="debug-panel-body">
       <div class="debug-metrics">
-        <div class="debug-metric"><span>openness</span><strong id="dbgOpenness">0.00</strong></div>
-        <div class="debug-metric"><span>roundness</span><strong id="dbgRoundness">0.20</strong></div>
-        <div class="debug-metric"><span>abertura</span><strong id="dbgCavityPx">0 px</strong></div>
-        <div class="debug-metric"><span>energia norm.</span><strong id="dbgNormEnergy">0.00</strong></div>
+        <div class="debug-metric"><span>low</span><strong id="dbgLow">0.00</strong></div>
+        <div class="debug-metric"><span>mid</span><strong id="dbgMid">0.00</strong></div>
+        <div class="debug-metric"><span>high</span><strong id="dbgHigh">0.00</strong></div>
+        <div class="debug-metric"><span>energy</span><strong id="dbgEnergy">0.00</strong></div>
+        <div class="debug-metric"><span>state</span><strong id="dbgState">idle</strong></div>
+        <div class="debug-metric"><span>FPS</span><strong id="dbgFps">--</strong></div>
+      </div>
+      <div class="debug-presets" role="group" aria-label="Presets de paleta do Orbe">
+        <button type="button" class="debug-preset-btn is-active" data-palette="sofia" aria-pressed="true">Sofia</button>
+        <button type="button" class="debug-preset-btn" data-palette="oceano" aria-pressed="false">Oceano</button>
+        <button type="button" class="debug-preset-btn" data-palette="minimal" aria-pressed="false">Minimal</button>
       </div>
       <div class="debug-sliders">
         <div class="debug-slider-row">
-          <label for="dbgSliderGain">Ganho</label>
-          <output id="dbgOutGain" for="dbgSliderGain">1.00×</output>
-          <input id="dbgSliderGain" type="range" min="0.40" max="2.50" step="0.05" value="1.00">
+          <label for="dbgSliderReactivity">Reatividade</label>
+          <output id="dbgOutReactivity" for="dbgSliderReactivity">1.00×</output>
+          <input id="dbgSliderReactivity" type="range" min="0.30" max="2.20" step="0.05" value="1.00">
         </div>
         <div class="debug-slider-row">
-          <label for="dbgSliderMaxOpen">Abertura Máxima</label>
-          <output id="dbgOutMaxOpen" for="dbgSliderMaxOpen">1.00</output>
-          <input id="dbgSliderMaxOpen" type="range" min="0.50" max="2.00" step="0.05" value="1.00">
+          <label for="dbgSliderGlow">Brilho / Halo</label>
+          <output id="dbgOutGlow" for="dbgSliderGlow">1.00×</output>
+          <input id="dbgSliderGlow" type="range" min="0.30" max="2.00" step="0.05" value="1.00">
         </div>
         <div class="debug-slider-row">
-          <label for="dbgSliderSmooth">Suavização</label>
-          <output id="dbgOutSmooth" for="dbgSliderSmooth">1.00×</output>
-          <input id="dbgSliderSmooth" type="range" min="0.30" max="1.80" step="0.05" value="1.00">
+          <label for="dbgSliderFluidSpeed">Velocidade do Fluido</label>
+          <output id="dbgOutFluidSpeed" for="dbgSliderFluidSpeed">1.00×</output>
+          <input id="dbgSliderFluidSpeed" type="range" min="0.30" max="2.20" step="0.05" value="1.00">
         </div>
       </div>
     </div>
   </aside>
 
   <script>
-    const cacheVersion = '7';
-    if ('caches' in window && localStorage.getItem('sofiaCacheVersion') !== cacheVersion) {
-      caches.keys()
-        .then(cacheNames => Promise.all(cacheNames.map(cacheName => caches.delete(cacheName))))
-        .then(() => localStorage.setItem('sofiaCacheVersion', cacheVersion));
-    }
-
+    const cacheVersion = '8';
     const DISPLAY_MODE_KEY = 'sofiaDisplayMode';
+    const ORB_PALETTE_KEY = 'sofiaOrbPalette';
     const AVATAR_STYLE_KEY = 'sofiaAvatarStyle';
     const VOICE_PREF_KEY = 'sofiaVoicePreference';
     const LIP_SYNC_KEY = 'sofiaLipSyncEnabled';
+    const VALID_ORB_PALETTES = ['sofia', 'oceano', 'minimal'];
+
+    const prevCacheVersion = localStorage.getItem('sofiaCacheVersion');
+    if (prevCacheVersion !== cacheVersion) {
+      const legacyDisplay = localStorage.getItem(DISPLAY_MODE_KEY);
+      if (legacyDisplay && legacyDisplay !== 'orb3d') {
+        localStorage.setItem(DISPLAY_MODE_KEY, 'orb3d');
+      }
+      localStorage.setItem('sofiaCacheVersion', cacheVersion);
+      if ('caches' in window) {
+        caches.keys()
+          .then(cacheNames => Promise.all(cacheNames.map(cacheName => caches.delete(cacheName))))
+          .catch(() => {});
+      }
+    }
+
     const isDebugMode = new URLSearchParams(window.location.search).get('debug') === '1';
 
     let ws, audioCtx, audioAnalyser, frequencyData, timeDomainData, micStream, processor;
@@ -1067,7 +1170,9 @@
     let activeSources = [];
     let wakeLock = null;
 
-    let displayMode = localStorage.getItem(DISPLAY_MODE_KEY) === 'minimal' ? 'minimal' : 'avatar';
+    let displayMode = localStorage.getItem(DISPLAY_MODE_KEY) === 'avatar' ? 'avatar' : 'orb3d';
+    const savedPalette = localStorage.getItem(ORB_PALETTE_KEY);
+    let orbPaletteName = VALID_ORB_PALETTES.includes(savedPalette) ? savedPalette : 'sofia';
     let avatarStyle = localStorage.getItem(AVATAR_STYLE_KEY) === 'portrait' ? 'portrait' : 'hybrid';
     let lipSyncEnabled = localStorage.getItem(LIP_SYNC_KEY) === 'true';
     let lipSyncLoadPromise = null;
@@ -1098,7 +1203,11 @@
     let blinkDurationTimer = null;
     let captionOverrideTimer = null;
 
-    // Parâmetros aprovados e estado do Avatar 2D Híbrido
+    // Parâmetros do Orbe 3D e do Avatar 2D Híbrido
+    let orbReactivity = 1.00;
+    let orbGlowScale = 1.00;
+    let orbFluidSpeed = 1.00;
+
     let hybridGain = 1.00;
     let hybridMaxOpen = 1.00;
     let hybridSmooth = 1.00;
@@ -1117,6 +1226,9 @@
     let hybridBlinkStartMs = 0;
 
     const orb = document.getElementById('orb');
+    const orb3dStage = document.getElementById('orb3dStage');
+    const orb3dCanvas = document.getElementById('orb3dCanvas');
+    const orb2dFallbackCanvas = document.getElementById('orb2dFallbackCanvas');
     const stageCaption = document.getElementById('stageCaption');
     const statusText = document.getElementById('status');
     const btnConnect = document.getElementById('btnConnect');
@@ -1165,16 +1277,19 @@
     const debugPanelBody = document.getElementById('debugPanelBody');
     const btnDebugReset = document.getElementById('btnDebugReset');
     const btnDebugCollapse = document.getElementById('btnDebugCollapse');
-    const dbgOpenness = document.getElementById('dbgOpenness');
-    const dbgRoundness = document.getElementById('dbgRoundness');
-    const dbgCavityPx = document.getElementById('dbgCavityPx');
-    const dbgNormEnergy = document.getElementById('dbgNormEnergy');
-    const dbgSliderGain = document.getElementById('dbgSliderGain');
-    const dbgSliderMaxOpen = document.getElementById('dbgSliderMaxOpen');
-    const dbgSliderSmooth = document.getElementById('dbgSliderSmooth');
-    const dbgOutGain = document.getElementById('dbgOutGain');
-    const dbgOutMaxOpen = document.getElementById('dbgOutMaxOpen');
-    const dbgOutSmooth = document.getElementById('dbgOutSmooth');
+    const dbgLow = document.getElementById('dbgLow');
+    const dbgMid = document.getElementById('dbgMid');
+    const dbgHigh = document.getElementById('dbgHigh');
+    const dbgEnergy = document.getElementById('dbgEnergy');
+    const dbgState = document.getElementById('dbgState');
+    const dbgFps = document.getElementById('dbgFps');
+    const dbgPresetButtons = document.querySelectorAll('.debug-preset-btn');
+    const dbgSliderReactivity = document.getElementById('dbgSliderReactivity');
+    const dbgSliderGlow = document.getElementById('dbgSliderGlow');
+    const dbgSliderFluidSpeed = document.getElementById('dbgSliderFluidSpeed');
+    const dbgOutReactivity = document.getElementById('dbgOutReactivity');
+    const dbgOutGlow = document.getElementById('dbgOutGlow');
+    const dbgOutFluidSpeed = document.getElementById('dbgOutFluidSpeed');
 
     const avatarIdle = document.getElementById('avatarIdle');
     const avatarTalkHalf = document.getElementById('avatarTalkHalf');
@@ -1246,28 +1361,34 @@
     }
 
     function applyDisplayMode() {
-      const renderer = getActiveAvatarRenderer();
-      const useAvatar = Boolean(renderer);
+      const useOrb3d = displayMode === 'orb3d' || !avatarAvailable;
+      const renderer = useOrb3d ? null : getActiveAvatarRenderer();
+      const useAvatar = !useOrb3d && Boolean(renderer);
+
+      orb3dStage.hidden = !useOrb3d;
       avatarStage.hidden = !useAvatar;
-      minimalStage.hidden = useAvatar;
+      minimalStage.hidden = true;
       hybridAvatarFrame.hidden = renderer !== 'hybrid';
       portraitAvatarFrame.hidden = renderer !== 'portrait';
 
       if (!avatarAvailable) {
-        btnToggleView.textContent = 'Minimalista (auto)';
-        btnToggleView.dataset.active = 'minimal';
-        btnToggleView.setAttribute('aria-pressed', 'true');
+        btnToggleView.textContent = 'Orbe 3D';
+        btnToggleView.dataset.active = 'orb3d';
+        btnToggleView.setAttribute('aria-pressed', 'false');
         btnToggleView.disabled = true;
-      } else if (useAvatar) {
-        btnToggleView.textContent = 'Avatar 2D';
-        btnToggleView.dataset.active = 'avatar';
+        btnToggleView.title = 'Orbe 3D ativo (Avatar 2D indisponível)';
+      } else if (useOrb3d) {
+        btnToggleView.textContent = 'Orbe 3D';
+        btnToggleView.dataset.active = 'orb3d';
         btnToggleView.setAttribute('aria-pressed', 'false');
         btnToggleView.disabled = false;
+        btnToggleView.title = 'Alternar para Avatar 2D (Híbrido / Retrato Vivo)';
       } else {
-        btnToggleView.textContent = 'Minimalista';
-        btnToggleView.dataset.active = 'minimal';
+        btnToggleView.textContent = 'Avatar 2D';
+        btnToggleView.dataset.active = 'avatar';
         btnToggleView.setAttribute('aria-pressed', 'true');
         btnToggleView.disabled = false;
+        btnToggleView.title = 'Alternar para Orbe 3D';
       }
 
       btnToggleAvatarStyle.hidden = !useAvatar;
@@ -1294,6 +1415,9 @@
       }
 
       applyLipSyncUI();
+      if (useOrb3d && typeof orbRenderer !== 'undefined' && orbRenderer) {
+        orbRenderer.resize();
+      }
     }
 
     function applyLipSyncUI() {
@@ -1312,10 +1436,13 @@
       }
     }
 
-    btnToggleView.addEventListener('click', () => {
+    btnToggleView.addEventListener('click', async () => {
       if (!avatarAvailable) return;
-      displayMode = displayMode === 'avatar' ? 'minimal' : 'avatar';
+      displayMode = displayMode === 'orb3d' ? 'avatar' : 'orb3d';
       localStorage.setItem(DISPLAY_MODE_KEY, displayMode);
+      if (displayMode === 'avatar' && avatarStyle === 'portrait') {
+        await ensurePortraitAssetsLoaded();
+      }
       applyDisplayMode();
       applyVisualStateUI();
     });
@@ -1463,6 +1590,7 @@
       visualState = state;
 
       avatarStage.dataset.state = state;
+      orb3dStage.dataset.state = state;
       voiceWaveCard.dataset.state = state;
       stageCaption.dataset.state = state;
       if (!captionOverrideTimer) {
@@ -1764,26 +1892,47 @@
       hybridCavityStop2.setAttribute('stop-color', mixHex('#934840', '#2e1113', HYBRID_CAVITY_CONTRAST));
     }
 
+    function setOrbPalette(name, persist = true) {
+      const next = VALID_ORB_PALETTES.includes(name) ? name : 'sofia';
+      orbPaletteName = next;
+      if (persist) {
+        localStorage.setItem(ORB_PALETTE_KEY, next);
+      }
+      if (dbgPresetButtons && dbgPresetButtons.length) {
+        dbgPresetButtons.forEach(btn => {
+          const active = btn.dataset.palette === next;
+          btn.classList.toggle('is-active', active);
+          btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+      }
+    }
+
     function syncDebugPanelControls() {
       if (!isDebugMode) return;
-      hybridGain = parseFloat(dbgSliderGain.value);
-      hybridMaxOpen = parseFloat(dbgSliderMaxOpen.value);
-      hybridSmooth = parseFloat(dbgSliderSmooth.value);
-      dbgOutGain.value = `${hybridGain.toFixed(2)}×`;
-      dbgOutMaxOpen.value = hybridMaxOpen.toFixed(2);
-      dbgOutSmooth.value = `${hybridSmooth.toFixed(2)}×`;
+      orbReactivity = parseFloat(dbgSliderReactivity.value);
+      orbGlowScale = parseFloat(dbgSliderGlow.value);
+      orbFluidSpeed = parseFloat(dbgSliderFluidSpeed.value);
+      dbgOutReactivity.value = `${orbReactivity.toFixed(2)}×`;
+      dbgOutGlow.value = `${orbGlowScale.toFixed(2)}×`;
+      dbgOutFluidSpeed.value = `${orbFluidSpeed.toFixed(2)}×`;
     }
 
     function initDebugMode() {
       if (!isDebugMode || !debugCalibrationPanel) return;
       debugCalibrationPanel.hidden = false;
-      dbgSliderGain.addEventListener('input', syncDebugPanelControls);
-      dbgSliderMaxOpen.addEventListener('input', syncDebugPanelControls);
-      dbgSliderSmooth.addEventListener('input', syncDebugPanelControls);
+      dbgPresetButtons.forEach(btn => {
+        btn.addEventListener('click', () => {
+          setOrbPalette(btn.dataset.palette, true);
+        });
+      });
+      dbgSliderReactivity.addEventListener('input', syncDebugPanelControls);
+      dbgSliderGlow.addEventListener('input', syncDebugPanelControls);
+      dbgSliderFluidSpeed.addEventListener('input', syncDebugPanelControls);
       btnDebugReset.addEventListener('click', () => {
-        dbgSliderGain.value = '1.00';
-        dbgSliderMaxOpen.value = '1.00';
-        dbgSliderSmooth.value = '1.00';
+        setOrbPalette('sofia', true);
+        dbgSliderReactivity.value = '1.00';
+        dbgSliderGlow.value = '1.00';
+        dbgSliderFluidSpeed.value = '1.00';
         syncDebugPanelControls();
       });
       btnDebugCollapse.addEventListener('click', () => {
@@ -1791,8 +1940,879 @@
         debugPanelBody.hidden = nextHidden;
         btnDebugCollapse.textContent = nextHidden ? 'Mostrar' : 'Ocultar';
       });
+      setOrbPalette(orbPaletteName, false);
       syncDebugPanelControls();
     }
+
+    const orbBandTrackers = {
+      low: { value: 0, floor: 0.020, peak: 0.28, minSpan: 0.11 },
+      mid: { value: 0, floor: 0.016, peak: 0.26, minSpan: 0.10 },
+      high: { value: 0, floor: 0.010, peak: 0.18, minSpan: 0.07 },
+    };
+    const orbAudio = { low: 0, mid: 0, high: 0, energy: 0 };
+
+    function computeBandRms(data, startBin, endBin) {
+      if (!data || endBin < startBin) return 0;
+      let sumSq = 0;
+      let count = 0;
+      for (let i = startBin; i <= endBin; i++) {
+        const n = data[i] / 255;
+        sumSq += n * n;
+        count++;
+      }
+      return count > 0 ? Math.sqrt(sumSq / count) : 0;
+    }
+
+    function updateDynamicBandTarget(tracker, rawRms) {
+      if (rawRms < 0.012) {
+        tracker.floor = Math.max(0.006, tracker.floor * 0.96 + rawRms * 0.04);
+        tracker.peak = Math.max(tracker.floor + tracker.minSpan, tracker.peak * 0.996);
+        return 0;
+      }
+      if (rawRms < tracker.floor) {
+        tracker.floor = Math.max(0.006, tracker.floor * 0.93 + rawRms * 0.07);
+      } else {
+        tracker.floor = Math.min(0.06, tracker.floor * 0.9985 + rawRms * 0.0015);
+      }
+      if (rawRms > tracker.peak) {
+        tracker.peak = tracker.peak * 0.78 + rawRms * 0.22;
+      } else {
+        tracker.peak = Math.max(tracker.floor + tracker.minSpan, tracker.peak * 0.996);
+      }
+      const span = Math.max(tracker.minSpan, tracker.peak - tracker.floor);
+      const norm = Math.max(0, Math.min(1, (rawRms - tracker.floor * 1.15) / span));
+      return norm < 0.035 ? 0 : Math.pow(norm, 0.85);
+    }
+
+    function sampleOrbAudioBands(dt, hasAudioPlaying, micAlreadyRead) {
+      let targetLow = 0;
+      let targetMid = 0;
+      let targetHigh = 0;
+
+      if (hasAudioPlaying && audioAnalyser && frequencyData) {
+        const sr = (audioCtx && audioCtx.sampleRate) ? audioCtx.sampleRate : 24000;
+        const binHz = sr / Math.max(512, audioAnalyser.fftSize);
+        const maxBin = frequencyData.length - 1;
+
+        const lowStart = Math.max(1, Math.min(maxBin, Math.floor(60 / binHz)));
+        const lowEnd = Math.max(lowStart, Math.min(maxBin, Math.ceil(350 / binHz)));
+        const midStart = Math.max(lowEnd + 1, Math.min(maxBin, Math.floor(350 / binHz)));
+        const midEnd = Math.max(midStart, Math.min(maxBin, Math.ceil(1800 / binHz)));
+        const highStart = Math.max(midEnd + 1, Math.min(maxBin, Math.floor(1800 / binHz)));
+        const highEnd = Math.max(highStart, Math.min(maxBin, Math.ceil(4500 / binHz)));
+
+        const rawLow = computeBandRms(frequencyData, lowStart, lowEnd);
+        const rawMid = computeBandRms(frequencyData, midStart, midEnd);
+        const rawHigh = computeBandRms(frequencyData, highStart, highEnd);
+
+        targetLow = updateDynamicBandTarget(orbBandTrackers.low, rawLow);
+        targetMid = updateDynamicBandTarget(orbBandTrackers.mid, rawMid);
+        targetHigh = updateDynamicBandTarget(orbBandTrackers.high, rawHigh);
+      } else {
+        orbBandTrackers.low.peak = Math.max(orbBandTrackers.low.floor + orbBandTrackers.low.minSpan, orbBandTrackers.low.peak * 0.996);
+        orbBandTrackers.mid.peak = Math.max(orbBandTrackers.mid.floor + orbBandTrackers.mid.minSpan, orbBandTrackers.mid.peak * 0.996);
+        orbBandTrackers.high.peak = Math.max(orbBandTrackers.high.floor + orbBandTrackers.high.minSpan, orbBandTrackers.high.peak * 0.996);
+
+        if (visualState === 'listening' && micAnalyser && micFrequencyData) {
+          const mode = getSelectedMode();
+          if (mode === 'handsfree' || (mode === 'ptt' && isPttActive)) {
+            if (!micAlreadyRead) {
+              micAnalyser.getByteFrequencyData(micFrequencyData);
+            }
+            const micSpanEnd = Math.max(4, Math.floor(micFrequencyData.length * 0.52));
+            const rawMic = computeBandRms(micFrequencyData, 1, micSpanEnd);
+            const cleanMic = Math.max(0, rawMic - 0.065) / 0.935;
+            const pulse = Math.min(0.45, Math.pow(cleanMic, 0.9) * 0.55);
+            targetLow = pulse * 0.72;
+            targetMid = pulse * 0.58;
+            targetHigh = pulse * 0.24;
+          }
+        }
+      }
+
+      const stepScale = Math.min(2.2, Math.max(0.25, (dt > 0 ? dt : 0.016) * 60));
+      const baseAttack = 0.35;
+      const baseRelease = 0.12;
+
+      const bands = ['low', 'mid', 'high'];
+      const targets = [targetLow, targetMid, targetHigh];
+      for (let i = 0; i < bands.length; i++) {
+        const key = bands[i];
+        const target = targets[i];
+        const tracker = orbBandTrackers[key];
+        const baseRate = target > tracker.value ? baseAttack : baseRelease;
+        const alpha = 1 - Math.pow(1 - baseRate, stepScale);
+        tracker.value += (target - tracker.value) * alpha;
+        if (target === 0 && tracker.value < 0.002) {
+          tracker.value = 0;
+        }
+        orbAudio[key] = tracker.value;
+      }
+
+      orbAudio.energy = Math.min(1, orbAudio.low * 0.32 + orbAudio.mid * 0.50 + orbAudio.high * 0.18);
+    }
+
+    const ORB_PALETTES = {
+      sofia: {
+        idle: {
+          deep: [0.06, 0.11, 0.22],
+          mid: [0.14, 0.36, 0.54],
+          core: [0.36, 0.72, 0.84],
+          rim: [0.46, 0.84, 0.95],
+          scale: 1.00,
+          speed: 0.42,
+          warp: 0.34,
+          vortex: 0.02,
+          halo: 0.34,
+        },
+        connecting: {
+          deep: [0.08, 0.14, 0.28],
+          mid: [0.22, 0.44, 0.68],
+          core: [0.50, 0.80, 0.94],
+          rim: [0.62, 0.88, 1.00],
+          scale: 0.99,
+          speed: 0.70,
+          warp: 0.44,
+          vortex: 0.24,
+          halo: 0.40,
+        },
+        listening: {
+          deep: [0.08, 0.16, 0.36],
+          mid: [0.24, 0.52, 0.82],
+          core: [0.52, 0.86, 0.96],
+          rim: [0.62, 0.92, 1.00],
+          scale: 1.03,
+          speed: 0.62,
+          warp: 0.46,
+          vortex: 0.06,
+          halo: 0.46,
+        },
+        thinking: {
+          deep: [0.14, 0.10, 0.26],
+          mid: [0.52, 0.36, 0.56],
+          core: [0.95, 0.76, 0.44],
+          rim: [0.76, 0.64, 0.94],
+          scale: 0.97,
+          speed: 1.06,
+          warp: 0.64,
+          vortex: 0.68,
+          halo: 0.38,
+        },
+        calendar: {
+          deep: [0.12, 0.11, 0.26],
+          mid: [0.46, 0.38, 0.60],
+          core: [0.95, 0.78, 0.48],
+          rim: [0.62, 0.80, 0.98],
+          scale: 0.97,
+          speed: 1.02,
+          warp: 0.60,
+          vortex: 0.64,
+          halo: 0.38,
+        },
+        speaking: {
+          deep: [0.10, 0.18, 0.36],
+          mid: [0.52, 0.58, 0.76],
+          core: [1.00, 0.89, 0.74],
+          rim: [0.56, 0.88, 0.98],
+          scale: 1.01,
+          speed: 0.86,
+          warp: 0.56,
+          vortex: 0.12,
+          halo: 0.56,
+        },
+      },
+      oceano: {
+        idle: {
+          deep: [0.03, 0.12, 0.22],
+          mid: [0.08, 0.42, 0.58],
+          core: [0.24, 0.78, 0.84],
+          rim: [0.40, 0.92, 0.96],
+          scale: 1.00,
+          speed: 0.42,
+          warp: 0.35,
+          vortex: 0.02,
+          halo: 0.34,
+        },
+        connecting: {
+          deep: [0.04, 0.15, 0.28],
+          mid: [0.12, 0.50, 0.68],
+          core: [0.36, 0.84, 0.92],
+          rim: [0.52, 0.95, 1.00],
+          scale: 0.99,
+          speed: 0.70,
+          warp: 0.44,
+          vortex: 0.24,
+          halo: 0.40,
+        },
+        listening: {
+          deep: [0.04, 0.18, 0.32],
+          mid: [0.12, 0.58, 0.76],
+          core: [0.42, 0.92, 0.94],
+          rim: [0.56, 0.98, 0.98],
+          scale: 1.03,
+          speed: 0.62,
+          warp: 0.46,
+          vortex: 0.06,
+          halo: 0.46,
+        },
+        thinking: {
+          deep: [0.04, 0.14, 0.30],
+          mid: [0.14, 0.50, 0.74],
+          core: [0.54, 0.92, 0.88],
+          rim: [0.46, 0.84, 1.00],
+          scale: 0.97,
+          speed: 1.04,
+          warp: 0.62,
+          vortex: 0.66,
+          halo: 0.38,
+        },
+        calendar: {
+          deep: [0.05, 0.15, 0.32],
+          mid: [0.16, 0.54, 0.78],
+          core: [0.58, 0.94, 0.92],
+          rim: [0.54, 0.88, 1.00],
+          scale: 0.97,
+          speed: 1.00,
+          warp: 0.60,
+          vortex: 0.62,
+          halo: 0.38,
+        },
+        speaking: {
+          deep: [0.05, 0.20, 0.36],
+          mid: [0.18, 0.68, 0.84],
+          core: [0.76, 0.98, 0.96],
+          rim: [0.48, 0.95, 1.00],
+          scale: 1.01,
+          speed: 0.86,
+          warp: 0.56,
+          vortex: 0.12,
+          halo: 0.56,
+        },
+      },
+      minimal: {
+        idle: {
+          deep: [0.10, 0.11, 0.14],
+          mid: [0.34, 0.36, 0.42],
+          core: [0.76, 0.76, 0.80],
+          rim: [0.84, 0.86, 0.92],
+          scale: 1.00,
+          speed: 0.38,
+          warp: 0.30,
+          vortex: 0.02,
+          halo: 0.30,
+        },
+        connecting: {
+          deep: [0.12, 0.13, 0.17],
+          mid: [0.40, 0.42, 0.48],
+          core: [0.82, 0.82, 0.85],
+          rim: [0.90, 0.91, 0.96],
+          scale: 0.99,
+          speed: 0.64,
+          warp: 0.40,
+          vortex: 0.22,
+          halo: 0.36,
+        },
+        listening: {
+          deep: [0.12, 0.14, 0.18],
+          mid: [0.44, 0.47, 0.54],
+          core: [0.88, 0.89, 0.92],
+          rim: [0.94, 0.95, 0.98],
+          scale: 1.03,
+          speed: 0.58,
+          warp: 0.42,
+          vortex: 0.05,
+          halo: 0.42,
+        },
+        thinking: {
+          deep: [0.14, 0.13, 0.16],
+          mid: [0.48, 0.45, 0.44],
+          core: [0.95, 0.88, 0.78],
+          rim: [0.86, 0.84, 0.88],
+          scale: 0.97,
+          speed: 0.98,
+          warp: 0.58,
+          vortex: 0.64,
+          halo: 0.36,
+        },
+        calendar: {
+          deep: [0.13, 0.14, 0.18],
+          mid: [0.46, 0.48, 0.52],
+          core: [0.94, 0.90, 0.82],
+          rim: [0.86, 0.90, 0.96],
+          scale: 0.97,
+          speed: 0.95,
+          warp: 0.56,
+          vortex: 0.60,
+          halo: 0.36,
+        },
+        speaking: {
+          deep: [0.14, 0.15, 0.18],
+          mid: [0.54, 0.53, 0.56],
+          core: [0.99, 0.95, 0.89],
+          rim: [0.92, 0.93, 0.97],
+          scale: 1.01,
+          speed: 0.82,
+          warp: 0.52,
+          vortex: 0.10,
+          halo: 0.52,
+        },
+      },
+    };
+
+    function createOrb3DRenderer(glCanvas, fallbackCanvas, stageEl) {
+      const MAX_DPR = 1.75;
+      const PHASE_WRAP = Math.PI * 2 * 120;
+
+      const VERT_SRC = [
+        'attribute vec2 aPosition;',
+        'varying vec2 vUv;',
+        'void main() {',
+        '  vUv = aPosition * 0.5 + 0.5;',
+        '  gl_Position = vec4(aPosition, 0.0, 1.0);',
+        '}',
+      ].join('\n');
+
+      const FRAG_SRC = [
+        '#ifdef GL_FRAGMENT_PRECISION_HIGH',
+        'precision highp float;',
+        '#else',
+        'precision mediump float;',
+        '#endif',
+        '',
+        'varying vec2 vUv;',
+        '',
+        'uniform vec2 uResolution;',
+        'uniform float uPhase;',
+        'uniform float uAudioLow;',
+        'uniform float uAudioMid;',
+        'uniform float uAudioHigh;',
+        'uniform float uEnergy;',
+        'uniform float uScale;',
+        'uniform float uWarp;',
+        'uniform float uVortex;',
+        'uniform float uHaloIntensity;',
+        'uniform float uReactivity;',
+        'uniform float uGlowScale;',
+        'uniform float uReducedMotion;',
+        'uniform vec2 uPointer;',
+        'uniform vec3 uColorDeep;',
+        'uniform vec3 uColorMid;',
+        'uniform vec3 uColorCore;',
+        'uniform vec3 uColorRim;',
+        '',
+        'vec4 mod289(vec4 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }',
+        'vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }',
+        'vec4 permute(vec4 x) { return mod289(((x * 34.0) + 1.0) * x); }',
+        'vec4 taylorInvSqrt(vec4 r) { return 1.79284291400159 - 0.85373472095314 * r; }',
+        '',
+        'float snoise(vec3 v) {',
+        '  const vec2 C = vec2(1.0 / 6.0, 1.0 / 3.0);',
+        '  const vec4 D = vec4(0.0, 0.5, 1.0, 2.0);',
+        '  vec3 i = floor(v + dot(v, C.yyy));',
+        '  vec3 x0 = v - i + dot(i, C.xxx);',
+        '  vec3 g = step(x0.yzx, x0.xyz);',
+        '  vec3 l = 1.0 - g;',
+        '  vec3 i1 = min(g.xyz, l.zxy);',
+        '  vec3 i2 = max(g.xyz, l.zxy);',
+        '  vec3 x1 = x0 - i1 + C.xxx;',
+        '  vec3 x2 = x0 - i2 + C.yyy;',
+        '  vec3 x3 = x0 - D.yyy;',
+        '  i = mod289(i);',
+        '  vec4 p = permute(permute(permute(',
+        '      i.z + vec4(0.0, i1.z, i2.z, 1.0))',
+        '    + i.y + vec4(0.0, i1.y, i2.y, 1.0))',
+        '    + i.x + vec4(0.0, i1.x, i2.x, 1.0));',
+        '  float n_ = 0.142857142857;',
+        '  vec3 ns = n_ * D.wyz - D.xzx;',
+        '  vec4 j = p - 49.0 * floor(p * ns.z * ns.z);',
+        '  vec4 x_ = floor(j * ns.z);',
+        '  vec4 y_ = floor(j - 7.0 * x_);',
+        '  vec4 x = x_ * ns.x + ns.yyyy;',
+        '  vec4 y = y_ * ns.x + ns.yyyy;',
+        '  vec4 h = 1.0 - abs(x) - abs(y);',
+        '  vec4 b0 = vec4(x.xy, y.xy);',
+        '  vec4 b1 = vec4(x.zw, y.zw);',
+        '  vec4 s0 = floor(b0) * 2.0 + 1.0;',
+        '  vec4 s1 = floor(b1) * 2.0 + 1.0;',
+        '  vec4 sh = -step(h, vec4(0.0));',
+        '  vec4 a0 = b0.xzyw + s0.xzyw * sh.xxyy;',
+        '  vec4 a1 = b1.xzyw + s1.xzyw * sh.zzww;',
+        '  vec3 p0 = vec3(a0.xy, h.x);',
+        '  vec3 p1 = vec3(a0.zw, h.y);',
+        '  vec3 p2 = vec3(a1.xy, h.z);',
+        '  vec3 p3 = vec3(a1.zw, h.w);',
+        '  vec4 norm = taylorInvSqrt(vec4(dot(p0, p0), dot(p1, p1), dot(p2, p2), dot(p3, p3)));',
+        '  p0 *= norm.x;',
+        '  p1 *= norm.y;',
+        '  p2 *= norm.z;',
+        '  p3 *= norm.w;',
+        '  vec4 m = max(0.6 - vec4(dot(x0, x0), dot(x1, x1), dot(x2, x2), dot(x3, x3)), 0.0);',
+        '  m = m * m;',
+        '  return 42.0 * dot(m * m, vec4(dot(p0, x0), dot(p1, x1), dot(p2, x2), dot(p3, x3)));',
+        '}',
+        '',
+        'mat2 rot2(float a) {',
+        '  float c = cos(a);',
+        '  float s = sin(a);',
+        '  return mat2(c, -s, s, c);',
+        '}',
+        '',
+        'float fbm3(vec3 p) {',
+        '  float sum = 0.0;',
+        '  float amp = 0.5;',
+        '  for (int i = 0; i < 4; i++) {',
+        '    sum += amp * snoise(p);',
+        '    p.xy = rot2(0.55) * p.xy;',
+        '    p = p * 2.02 + vec3(1.7, 9.2, 4.3);',
+        '    amp *= 0.5;',
+        '  }',
+        '  return sum;',
+        '}',
+        '',
+        'float fbm3Low(vec3 p) {',
+        '  float sum = 0.0;',
+        '  float amp = 0.52;',
+        '  for (int i = 0; i < 3; i++) {',
+        '    sum += amp * snoise(p);',
+        '    p = p * 2.04 + vec3(3.1, 5.4, 2.7);',
+        '    amp *= 0.5;',
+        '  }',
+        '  return sum;',
+        '}',
+        '',
+        'void main() {',
+        '  vec2 uv = (gl_FragCoord.xy - 0.5 * uResolution.xy) / min(uResolution.x, uResolution.y) * 2.0;',
+        '  float motionMul = mix(1.0, 0.25, uReducedMotion);',
+        '  vec2 parallax = uPointer * 0.032 * motionMul;',
+        '  vec2 p = uv - parallax;',
+        '  float rRaw = length(uv);',
+        '  float r = length(p);',
+        '  float edgeMask = smoothstep(0.985, 0.58, rRaw);',
+        '',
+        '  float breath = sin(uPhase * 0.5) * 0.012 * motionMul;',
+        '  float lowExpand = uAudioLow * 0.055 * uReactivity * motionMul;',
+        '  float baseRadius = clamp(0.495 * uScale + breath + lowExpand, 0.40, 0.585);',
+        '',
+        '  float angle = atan(p.y, p.x);',
+        '  float surfWave = (sin(angle * 3.0 + uPhase * 0.75) * 0.008 + cos(angle * 5.0 - uPhase * 1.0) * 0.005)',
+        '    * (0.30 + uAudioLow * 1.45 * uReactivity) * motionMul;',
+        '  float effRadius = baseRadius + surfWave;',
+        '  float pxAa = max(0.006, 2.4 / min(uResolution.x, uResolution.y));',
+        '  float sphereAlpha = 1.0 - smoothstep(effRadius - pxAa, effRadius + pxAa, r);',
+        '',
+        '  float haloDist = max(0.0, r - effRadius * 0.74);',
+        '  float haloSpread = 4.6 - min(1.3, uAudioLow * 1.1 * uReactivity);',
+        '  float haloFalloff = exp(-haloDist * haloSpread) * edgeMask;',
+        '  float haloStrength = uHaloIntensity * uGlowScale * (0.72 + uAudioLow * 0.58 * uReactivity + uEnergy * 0.34);',
+        '  float haloAlpha = clamp(haloFalloff * haloStrength * 0.68, 0.0, 0.88);',
+        '  vec3 haloColor = mix(uColorMid, uColorRim, smoothstep(0.0, 0.42, haloDist)) * 0.88 + uColorCore * (0.14 + uEnergy * 0.14);',
+        '',
+        '  if (sphereAlpha <= 0.001) {',
+        '    gl_FragColor = vec4(haloColor * haloAlpha, haloAlpha);',
+        '    return;',
+        '  }',
+        '',
+        '  vec2 sp = p / max(effRadius, 0.0001);',
+        '  float r2 = dot(sp, sp);',
+        '  float z = sqrt(max(0.0, 1.0 - min(1.0, r2)));',
+        '  vec3 normal = normalize(vec3(sp, z));',
+        '',
+        '  vec3 flowPos = normal;',
+        '  flowPos.xz = rot2(uPhase * 0.25) * flowPos.xz;',
+        '  flowPos.yz = rot2(sin(uPhase * 0.25) * 0.38) * flowPos.yz;',
+        '  float swirlAngle = uVortex * (1.25 - z * 0.75) * (0.65 + 0.35 * sin(uPhase * 0.5));',
+        '  flowPos.xy = rot2(swirlAngle) * flowPos.xy;',
+        '',
+        '  vec3 phaseVecA = vec3(cos(uPhase * 0.25), sin(uPhase * 0.25), sin(uPhase * 0.5)) * 1.15;',
+        '  vec3 phaseVecB = vec3(sin(uPhase * 0.5), cos(uPhase * 0.25), cos(uPhase * 0.5)) * 0.95;',
+        '',
+        '  float warpAmp = uWarp * (0.85 + uAudioMid * 1.15 * uReactivity) * motionMul;',
+        '  vec3 q = vec3(',
+        '    fbm3Low(flowPos * 1.85 + phaseVecA),',
+        '    fbm3Low(flowPos * 1.85 + vec3(5.2, 1.3, 2.8) + phaseVecB),',
+        '    fbm3Low(flowPos * 1.85 + vec3(2.1, 6.7, 4.1) - phaseVecA * 0.65)',
+        '  );',
+        '  float f1 = fbm3(flowPos * 2.15 + warpAmp * q + phaseVecB * 0.55);',
+        '  float f2 = fbm3(flowPos * 3.10 - warpAmp * 0.65 * q.yzx - phaseVecA * 0.45);',
+        '  float filament = smoothstep(-0.18, 0.58, f1 * 0.65 + f2 * 0.45);',
+        '  float ridge = pow(clamp(1.0 - abs(f1 - f2 * 0.6), 0.0, 1.0), 2.2);',
+        '',
+        '  vec3 perturbedNormal = normalize(normal + vec3(q.x - 0.1, q.y - 0.1, 0.0) * (0.24 + uAudioMid * 0.20 * uReactivity) * motionMul);',
+        '  vec3 lightDir = normalize(vec3(-0.38 + uPointer.x * 0.25, 0.52 - uPointer.y * 0.25, 0.78));',
+        '  vec3 viewDir = vec3(0.0, 0.0, 1.0);',
+        '  vec3 halfVec = normalize(lightDir + viewDir);',
+        '',
+        '  float diffuse = dot(perturbedNormal, lightDir) * 0.5 + 0.5;',
+        '  float spec = pow(max(dot(perturbedNormal, halfVec), 0.0), 28.0) * (0.24 + uAudioHigh * 0.22 * uReactivity);',
+        '  float ndotv = clamp(dot(normal, viewDir), 0.0, 1.0);',
+        '  float fresnel = pow(1.0 - ndotv, 2.75);',
+        '',
+        '  float depthCore = pow(z, 1.55) * (0.52 + uAudioMid * 0.68 * uReactivity + uEnergy * 0.32);',
+        '  vec3 bodyColor = mix(uColorDeep, uColorMid, clamp(diffuse * 0.68 + filament * 0.52, 0.0, 1.0));',
+        '  bodyColor = mix(bodyColor, uColorCore, clamp(depthCore * 0.62 + ridge * (0.34 + uAudioMid * 0.45 * uReactivity), 0.0, 1.0));',
+        '',
+        '  float highShimmer = 1.0 + uAudioHigh * 0.95 * uReactivity * (0.55 + 0.45 * sin(angle * 8.0 + uPhase * 2.0 + f2 * 5.0));',
+        '  bodyColor += uColorRim * fresnel * (0.72 + uEnergy * 0.48) * highShimmer * uGlowScale;',
+        '  bodyColor += mix(vec3(1.0), uColorCore, 0.4) * spec;',
+        '  bodyColor = clamp(bodyColor, 0.0, 1.25);',
+        '',
+        '  float outAlpha = sphereAlpha + haloAlpha * (1.0 - sphereAlpha);',
+        '  vec3 premul = bodyColor * sphereAlpha + haloColor * haloAlpha * (1.0 - sphereAlpha);',
+        '  premul += haloColor * (haloAlpha * 0.16 * sphereAlpha);',
+        '  premul = min(premul, vec3(outAlpha));',
+        '  gl_FragColor = vec4(premul, outAlpha);',
+        '}',
+      ].join('\n');
+
+      const stateCur = {
+        deep: [...ORB_PALETTES.sofia.idle.deep],
+        mid: [...ORB_PALETTES.sofia.idle.mid],
+        core: [...ORB_PALETTES.sofia.idle.core],
+        rim: [...ORB_PALETTES.sofia.idle.rim],
+        scale: ORB_PALETTES.sofia.idle.scale,
+        speed: ORB_PALETTES.sofia.idle.speed,
+        warp: ORB_PALETTES.sofia.idle.warp,
+        vortex: ORB_PALETTES.sofia.idle.vortex,
+        halo: ORB_PALETTES.sofia.idle.halo,
+      };
+
+      let gl = null;
+      let program = null;
+      let quadBuffer = null;
+      let uniforms = null;
+      let webglReady = false;
+      let webglContextLost = false;
+      let useFallback2d = false;
+      let ctx2d = null;
+      let phase = 0;
+      let cssWidth = 280;
+      let cssHeight = 280;
+      let pointerTargetX = 0;
+      let pointerTargetY = 0;
+      let pointerX = 0;
+      let pointerY = 0;
+
+      function compileShader(type, src) {
+        const shader = gl.createShader(type);
+        if (!shader) return null;
+        gl.shaderSource(shader, src);
+        gl.compileShader(shader);
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+          console.warn('Falha ao compilar shader do Orbe 3D:', gl.getShaderInfoLog(shader));
+          gl.deleteShader(shader);
+          return null;
+        }
+        return shader;
+      }
+
+      function enableFallback2d(reason) {
+        if (!useFallback2d && reason) {
+          console.warn('Ativando fallback Canvas 2D do Orbe:', reason);
+        }
+        useFallback2d = true;
+        webglReady = false;
+        if (glCanvas) glCanvas.hidden = true;
+        if (fallbackCanvas) {
+          fallbackCanvas.hidden = false;
+          if (!ctx2d) {
+            ctx2d = fallbackCanvas.getContext('2d');
+          }
+        }
+        resize();
+      }
+
+      function initWebGL() {
+        if (!glCanvas) {
+          enableFallback2d('canvas WebGL ausente');
+          return false;
+        }
+        if (!gl) {
+          const opts = {
+            alpha: true,
+            premultipliedAlpha: true,
+            antialias: true,
+            depth: false,
+            stencil: false,
+            powerPreference: 'default',
+            preserveDrawingBuffer: false,
+          };
+          gl = glCanvas.getContext('webgl', opts) || glCanvas.getContext('experimental-webgl', opts);
+        }
+        if (!gl) {
+          enableFallback2d('WebGL1 indisponível');
+          return false;
+        }
+
+        const vs = compileShader(gl.VERTEX_SHADER, VERT_SRC);
+        const fs = compileShader(gl.FRAGMENT_SHADER, FRAG_SRC);
+        if (!vs || !fs) {
+          enableFallback2d('erro na compilação dos shaders');
+          return false;
+        }
+
+        program = gl.createProgram();
+        gl.attachShader(program, vs);
+        gl.attachShader(program, fs);
+        gl.linkProgram(program);
+        gl.deleteShader(vs);
+        gl.deleteShader(fs);
+
+        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+          console.warn('Falha ao linkar programa WebGL:', gl.getProgramInfoLog(program));
+          gl.deleteProgram(program);
+          program = null;
+          enableFallback2d('erro ao linkar programa WebGL');
+          return false;
+        }
+
+        quadBuffer = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, quadBuffer);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+
+        const posLoc = gl.getAttribLocation(program, 'aPosition');
+        gl.enableVertexAttribArray(posLoc);
+        gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+
+        uniforms = {
+          uResolution: gl.getUniformLocation(program, 'uResolution'),
+          uPhase: gl.getUniformLocation(program, 'uPhase'),
+          uAudioLow: gl.getUniformLocation(program, 'uAudioLow'),
+          uAudioMid: gl.getUniformLocation(program, 'uAudioMid'),
+          uAudioHigh: gl.getUniformLocation(program, 'uAudioHigh'),
+          uEnergy: gl.getUniformLocation(program, 'uEnergy'),
+          uScale: gl.getUniformLocation(program, 'uScale'),
+          uWarp: gl.getUniformLocation(program, 'uWarp'),
+          uVortex: gl.getUniformLocation(program, 'uVortex'),
+          uHaloIntensity: gl.getUniformLocation(program, 'uHaloIntensity'),
+          uReactivity: gl.getUniformLocation(program, 'uReactivity'),
+          uGlowScale: gl.getUniformLocation(program, 'uGlowScale'),
+          uReducedMotion: gl.getUniformLocation(program, 'uReducedMotion'),
+          uPointer: gl.getUniformLocation(program, 'uPointer'),
+          uColorDeep: gl.getUniformLocation(program, 'uColorDeep'),
+          uColorMid: gl.getUniformLocation(program, 'uColorMid'),
+          uColorCore: gl.getUniformLocation(program, 'uColorCore'),
+          uColorRim: gl.getUniformLocation(program, 'uColorRim'),
+        };
+
+        gl.disable(gl.DEPTH_TEST);
+        gl.disable(gl.BLEND);
+        gl.clearColor(0, 0, 0, 0);
+
+        webglReady = true;
+        webglContextLost = false;
+        useFallback2d = false;
+        glCanvas.hidden = false;
+        if (fallbackCanvas) fallbackCanvas.hidden = true;
+        resize();
+        return true;
+      }
+
+      function resize() {
+        const w = (stageEl && stageEl.clientWidth) ? stageEl.clientWidth : 280;
+        const h = (stageEl && stageEl.clientHeight) ? stageEl.clientHeight : 280;
+        if (w <= 0 || h <= 0) return;
+        cssWidth = w;
+        cssHeight = h;
+        const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
+        const targetW = Math.max(1, Math.round(w * dpr));
+        const targetH = Math.max(1, Math.round(h * dpr));
+
+        if (!useFallback2d && glCanvas) {
+          if (glCanvas.width !== targetW || glCanvas.height !== targetH) {
+            glCanvas.width = targetW;
+            glCanvas.height = targetH;
+          }
+          if (gl && webglReady) {
+            gl.viewport(0, 0, targetW, targetH);
+          }
+        }
+        if (fallbackCanvas) {
+          if (fallbackCanvas.width !== targetW || fallbackCanvas.height !== targetH) {
+            fallbackCanvas.width = targetW;
+            fallbackCanvas.height = targetH;
+          }
+        }
+      }
+
+      function lerpColor(cur, target, alpha) {
+        cur[0] += (target[0] - cur[0]) * alpha;
+        cur[1] += (target[1] - cur[1]) * alpha;
+        cur[2] += (target[2] - cur[2]) * alpha;
+      }
+
+      function rgbCss(c, alpha) {
+        const r = Math.max(0, Math.min(255, Math.round(c[0] * 255)));
+        const g = Math.max(0, Math.min(255, Math.round(c[1] * 255)));
+        const b = Math.max(0, Math.min(255, Math.round(c[2] * 255)));
+        return alpha === undefined ? `rgb(${r}, ${g}, ${b})` : `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
+      }
+
+      function renderFallback2D(audio, params, reduceMotion) {
+        if (!ctx2d || !fallbackCanvas) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
+        const w = cssWidth;
+        const h = cssHeight;
+        const minSide = Math.min(w, h);
+        const cx = w * 0.5 + pointerX * 5 * (reduceMotion ? 0.25 : 1);
+        const cy = h * 0.5 + pointerY * 5 * (reduceMotion ? 0.25 : 1);
+        const motionMul = reduceMotion ? 0.25 : 1;
+        const breath = Math.sin(phase * 0.5) * 0.014 * motionMul;
+        const radius = minSide * 0.25 * (stateCur.scale + breath + audio.low * 0.11 * params.reactivity * motionMul);
+
+        ctx2d.save();
+        ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx2d.clearRect(0, 0, w, h);
+
+        const haloRadius = Math.min(minSide * 0.49, radius * (1.72 + audio.low * 0.28 * params.reactivity));
+        const haloAlpha = Math.min(0.75, stateCur.halo * params.glow * (0.65 + audio.energy * 0.55));
+        const haloGrad = ctx2d.createRadialGradient(cx, cy, radius * 0.55, cx, cy, haloRadius);
+        haloGrad.addColorStop(0, rgbCss(stateCur.mid, haloAlpha * 0.68));
+        haloGrad.addColorStop(0.55, rgbCss(stateCur.rim, haloAlpha * 0.26));
+        haloGrad.addColorStop(1, rgbCss(stateCur.deep, 0));
+        ctx2d.fillStyle = haloGrad;
+        ctx2d.beginPath();
+        ctx2d.arc(cx, cy, haloRadius, 0, Math.PI * 2);
+        ctx2d.fill();
+
+        const lightX = cx - radius * 0.28;
+        const lightY = cy - radius * 0.30;
+        const sphereGrad = ctx2d.createRadialGradient(lightX, lightY, radius * 0.08, cx, cy, radius);
+        sphereGrad.addColorStop(0, rgbCss(stateCur.core, 0.96));
+        sphereGrad.addColorStop(0.55, rgbCss(stateCur.mid, 0.94));
+        sphereGrad.addColorStop(0.88, rgbCss(stateCur.deep, 0.96));
+        sphereGrad.addColorStop(1, rgbCss(stateCur.rim, 0.90));
+        ctx2d.fillStyle = sphereGrad;
+        ctx2d.beginPath();
+        ctx2d.arc(cx, cy, radius, 0, Math.PI * 2);
+        ctx2d.fill();
+
+        ctx2d.save();
+        ctx2d.beginPath();
+        ctx2d.arc(cx, cy, radius * 0.97, 0, Math.PI * 2);
+        ctx2d.clip();
+        for (let wIdx = 0; wIdx < 3; wIdx++) {
+          const waveAlpha = 0.16 + audio.mid * 0.24 * params.reactivity;
+          ctx2d.strokeStyle = rgbCss(wIdx === 1 ? stateCur.core : stateCur.rim, Math.min(0.65, waveAlpha));
+          ctx2d.lineWidth = 1.6 + audio.mid * 1.4;
+          ctx2d.beginPath();
+          for (let s = 0; s <= 28; s++) {
+            const pNorm = s / 28;
+            const px = (cx - radius) + pNorm * radius * 2;
+            const freq = 2.6 + wIdx * 0.9;
+            const amp = radius * (0.11 + audio.mid * 0.18 * params.reactivity) * motionMul;
+            const py = cy + (wIdx - 1) * radius * 0.20 + Math.sin(pNorm * Math.PI * freq + phase * (0.5 + wIdx * 0.25)) * amp;
+            if (s === 0) ctx2d.moveTo(px, py);
+            else ctx2d.lineTo(px, py);
+          }
+          ctx2d.stroke();
+        }
+        ctx2d.restore();
+
+        ctx2d.strokeStyle = rgbCss(stateCur.rim, Math.min(0.85, 0.35 + audio.high * 0.45 * params.reactivity));
+        ctx2d.lineWidth = 1.8;
+        ctx2d.beginPath();
+        ctx2d.arc(cx, cy, radius - 1, 0, Math.PI * 2);
+        ctx2d.stroke();
+        ctx2d.restore();
+      }
+
+      function render(dt, state, audio, params, reduceMotion) {
+        const safeDt = Math.min(Math.max(dt || 0.016, 0), 0.05);
+        const palette = ORB_PALETTES[params.palette] || ORB_PALETTES.sofia;
+        const target = palette[state] || palette.idle;
+
+        const lerpAlpha = 1 - Math.exp(-4.5 * safeDt);
+        lerpColor(stateCur.deep, target.deep, lerpAlpha);
+        lerpColor(stateCur.mid, target.mid, lerpAlpha);
+        lerpColor(stateCur.core, target.core, lerpAlpha);
+        lerpColor(stateCur.rim, target.rim, lerpAlpha);
+        stateCur.scale += (target.scale - stateCur.scale) * lerpAlpha;
+        stateCur.speed += (target.speed - stateCur.speed) * lerpAlpha;
+        stateCur.warp += (target.warp - stateCur.warp) * lerpAlpha;
+        stateCur.vortex += (target.vortex - stateCur.vortex) * lerpAlpha;
+        stateCur.halo += (target.halo - stateCur.halo) * lerpAlpha;
+
+        const ptrAlpha = 1 - Math.exp(-8.0 * safeDt);
+        pointerX += (pointerTargetX - pointerX) * ptrAlpha;
+        pointerY += (pointerTargetY - pointerY) * ptrAlpha;
+
+        const motionSpeedMul = reduceMotion ? 0.32 : 1.0;
+        const midBoost = 1 + audio.mid * 0.85 * params.reactivity;
+        phase = (phase + safeDt * stateCur.speed * params.fluidSpeed * motionSpeedMul * midBoost) % PHASE_WRAP;
+
+        if (useFallback2d || webglContextLost || !webglReady || !gl || !program) {
+          renderFallback2D(audio, params, reduceMotion);
+          return;
+        }
+
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.useProgram(program);
+        gl.bindBuffer(gl.ARRAY_BUFFER, quadBuffer);
+        gl.uniform2f(uniforms.uResolution, glCanvas.width, glCanvas.height);
+        gl.uniform1f(uniforms.uPhase, phase);
+        gl.uniform1f(uniforms.uAudioLow, audio.low);
+        gl.uniform1f(uniforms.uAudioMid, audio.mid);
+        gl.uniform1f(uniforms.uAudioHigh, audio.high);
+        gl.uniform1f(uniforms.uEnergy, audio.energy);
+        gl.uniform1f(uniforms.uScale, stateCur.scale);
+        gl.uniform1f(uniforms.uWarp, stateCur.warp);
+        gl.uniform1f(uniforms.uVortex, stateCur.vortex);
+        gl.uniform1f(uniforms.uHaloIntensity, stateCur.halo);
+        gl.uniform1f(uniforms.uReactivity, params.reactivity);
+        gl.uniform1f(uniforms.uGlowScale, params.glow);
+        gl.uniform1f(uniforms.uReducedMotion, reduceMotion ? 1.0 : 0.0);
+        gl.uniform2f(uniforms.uPointer, pointerX, pointerY);
+        gl.uniform3f(uniforms.uColorDeep, stateCur.deep[0], stateCur.deep[1], stateCur.deep[2]);
+        gl.uniform3f(uniforms.uColorMid, stateCur.mid[0], stateCur.mid[1], stateCur.mid[2]);
+        gl.uniform3f(uniforms.uColorCore, stateCur.core[0], stateCur.core[1], stateCur.core[2]);
+        gl.uniform3f(uniforms.uColorRim, stateCur.rim[0], stateCur.rim[1], stateCur.rim[2]);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      }
+
+      if (glCanvas) {
+        glCanvas.addEventListener('webglcontextlost', (e) => {
+          e.preventDefault();
+          webglContextLost = true;
+          enableFallback2d('contexto WebGL perdido');
+        });
+        glCanvas.addEventListener('webglcontextrestored', () => {
+          webglContextLost = false;
+          initWebGL();
+        });
+      }
+
+      if (stageEl) {
+        stageEl.addEventListener('pointermove', (e) => {
+          const rect = stageEl.getBoundingClientRect();
+          if (rect.width <= 0 || rect.height <= 0) return;
+          const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+          const ny = ((e.clientY - rect.top) / rect.height) * 2 - 1;
+          pointerTargetX = Math.max(-1, Math.min(1, nx));
+          pointerTargetY = Math.max(-1, Math.min(1, -ny));
+        }, { passive: true });
+        const resetPointer = () => {
+          pointerTargetX = 0;
+          pointerTargetY = 0;
+        };
+        stageEl.addEventListener('pointerleave', resetPointer, { passive: true });
+        stageEl.addEventListener('pointercancel', resetPointer, { passive: true });
+      }
+
+      if (typeof ResizeObserver === 'function' && stageEl) {
+        const ro = new ResizeObserver(() => resize());
+        ro.observe(stageEl);
+      }
+      window.addEventListener('resize', resize, { passive: true });
+
+      initWebGL();
+
+      return {
+        render,
+        resize,
+      };
+    }
+
+    const orbRenderer = createOrb3DRenderer(orb3dCanvas, orb2dFallbackCanvas, orb3dStage);
 
     function sampleKoreAudio() {
       if (!audioAnalyser || !frequencyData) {
@@ -2011,45 +3031,68 @@
       hybridRingOuter.setAttribute('stroke-width', wOuter.toFixed(2));
     }
 
+    let rafId = null;
+    let lastFrameTime = performance.now();
+    let smoothedFps = 60;
+    let lastDebugUpdateAt = 0;
+
     function animateVisuals(nowMs) {
-      requestAnimationFrame(animateVisuals);
+      if (document.hidden) {
+        rafId = null;
+        return;
+      }
+      rafId = requestAnimationFrame(animateVisuals);
 
       const now = nowMs || performance.now();
+      const rawDt = (now - lastFrameTime) * 0.001;
+      lastFrameTime = now;
+      const dt = Math.min(Math.max(rawDt, 0), 0.05);
+      if (rawDt > 0.002 && rawDt < 0.25) {
+        smoothedFps = smoothedFps * 0.9 + (1 / rawDt) * 0.1;
+      }
+
       const t = now * 0.001;
       const reduceMotion = Boolean(reducedMotionQuery && reducedMotionQuery.matches);
       const hasAudioPlaying = Boolean(audioAnalyser && timeDomainData && frequencyData && isAiPlaying);
 
+      const useOrb3d = displayMode === 'orb3d' || !avatarAvailable;
       let targetOpen = 0;
       let targetRound = 0.20;
       if (hasAudioPlaying) {
-        const voiceEnergy = computeVoiceEnergy();
-        const alpha = voiceEnergy > emaVoice ? 0.42 : 0.22;
-        emaVoice = emaVoice * (1 - alpha) + voiceEnergy * alpha;
+        if (useOrb3d) {
+          audioAnalyser.getByteFrequencyData(frequencyData);
+        } else {
+          const voiceEnergy = computeVoiceEnergy();
+          const alpha = voiceEnergy > emaVoice ? 0.42 : 0.22;
+          emaVoice = emaVoice * (1 - alpha) + voiceEnergy * alpha;
 
-        const koreSample = sampleKoreAudio();
-        hybridLastNormEnergy = koreSample.normEnergy;
-        targetOpen = Math.min(1.65, koreSample.open * hybridGain * hybridMaxOpen);
-        targetRound = koreSample.round;
+          const koreSample = sampleKoreAudio();
+          hybridLastNormEnergy = koreSample.normEnergy;
+          targetOpen = Math.min(1.65, koreSample.open * hybridGain * hybridMaxOpen);
+          targetRound = koreSample.round;
+        }
       } else {
         emaVoice *= 0.78;
         if (emaVoice < 0.003) emaVoice = 0;
         hybridLastNormEnergy = 0;
       }
 
-      const smoothInv = 1 / Math.max(0.3, hybridSmooth);
-      const riseAlpha = Math.min(0.75, 0.35 * smoothInv);
-      const fallAlpha = Math.min(0.65, 0.18 * smoothInv);
-      const alphaOpen = targetOpen > hybridOpenness ? riseAlpha : fallAlpha;
-      hybridOpenness = hybridOpenness * (1 - alphaOpen) + targetOpen * alphaOpen;
-      if (hybridOpenness < 0.003 && targetOpen === 0) hybridOpenness = 0;
-      hybridRoundness = hybridRoundness * 0.82 + targetRound * 0.18;
+      if (!useOrb3d) {
+        const smoothInv = 1 / Math.max(0.3, hybridSmooth);
+        const riseAlpha = Math.min(0.75, 0.35 * smoothInv);
+        const fallAlpha = Math.min(0.65, 0.18 * smoothInv);
+        const alphaOpen = targetOpen > hybridOpenness ? riseAlpha : fallAlpha;
+        hybridOpenness = hybridOpenness * (1 - alphaOpen) + targetOpen * alphaOpen;
+        if (hybridOpenness < 0.003 && targetOpen === 0) hybridOpenness = 0;
+        hybridRoundness = hybridRoundness * 0.82 + targetRound * 0.18;
+      }
 
-      const renderer = getActiveAvatarRenderer();
+      const renderer = useOrb3d ? null : getActiveAvatarRenderer();
       const speakingEnergy = renderer === 'hybrid'
         ? Math.min(1, Math.max(hybridOpenness * 1.1, emaVoice * 1.6))
         : Math.min(1, emaVoice * 1.9);
 
-      if (renderer === 'hybrid') {
+      if (!useOrb3d && renderer === 'hybrid') {
         const isThinkingState = visualState === 'thinking' || visualState === 'calendar';
         const baseOpacity = visualState === 'speaking' ? 0.44
           : isThinkingState ? 0.52
@@ -2087,7 +3130,7 @@
         renderHybridEyelids(hybridBlinkProgress);
         renderHybridMouth(hybridOpenness, hybridRoundness);
         renderHybridRings(t, isThinkingState ? 0.18 : Math.min(1, hybridOpenness * 1.15), isThinkingState);
-      } else if (renderer === 'portrait') {
+      } else if (!useOrb3d && renderer === 'portrait') {
         const baseOpacity = visualState === 'speaking' ? 0.44
           : (visualState === 'thinking' || visualState === 'calendar') ? 0.52
           : visualState === 'listening' ? 0.38
@@ -2140,29 +3183,54 @@
 
       drawVoiceWave(now, hasAudioPlaying);
 
-      // Orbe do Modo Minimalista
-      if (!renderer) {
-        if (hasAudioPlaying && visualState === 'speaking') {
-          const scale = 1 + speakingEnergy * 0.34;
-          const glow = 42 + speakingEnergy * 52;
-          const outerGlow = 84 + speakingEnergy * 64;
-          orb.style.transform = `scale(${scale.toFixed(3)})`;
-          orb.style.boxShadow =
-            `0 0 ${glow.toFixed(1)}px rgba(99, 102, 241, ${(0.45 + speakingEnergy * 0.35).toFixed(2)}), ` +
-            `0 0 ${outerGlow.toFixed(1)}px rgba(232, 201, 155, ${(0.22 + speakingEnergy * 0.28).toFixed(2)})`;
-        } else {
-          orb.style.removeProperty('transform');
-          orb.style.removeProperty('box-shadow');
-        }
+      const micWasReadInWave = Boolean(
+        !hasAudioPlaying &&
+        visualState === 'listening' &&
+        micAnalyser &&
+        micFrequencyData &&
+        (getSelectedMode() === 'handsfree' || isPttActive)
+      );
+      sampleOrbAudioBands(dt, hasAudioPlaying, micWasReadInWave);
+      if (useOrb3d) {
+        emaVoice = emaVoice * 0.72 + orbAudio.energy * 0.28;
+        orbRenderer.render(
+          dt,
+          visualState,
+          orbAudio,
+          {
+            palette: orbPaletteName,
+            reactivity: orbReactivity,
+            glow: orbGlowScale,
+            fluidSpeed: orbFluidSpeed,
+          },
+          reduceMotion
+        );
       }
 
-      if (isDebugMode) {
-        dbgOpenness.textContent = hybridOpenness.toFixed(2);
-        dbgRoundness.textContent = hybridRoundness.toFixed(2);
-        dbgCavityPx.textContent = `${Math.round(hybridLastCavityPx)} px`;
-        dbgNormEnergy.textContent = hybridLastNormEnergy.toFixed(2);
+      if (isDebugMode && (now - lastDebugUpdateAt >= 90 || lastDebugUpdateAt === 0)) {
+        lastDebugUpdateAt = now;
+        dbgLow.textContent = orbAudio.low.toFixed(2);
+        dbgMid.textContent = orbAudio.mid.toFixed(2);
+        dbgHigh.textContent = orbAudio.high.toFixed(2);
+        dbgEnergy.textContent = orbAudio.energy.toFixed(2);
+        dbgState.textContent = visualState;
+        dbgFps.textContent = String(Math.round(smoothedFps));
       }
     }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+      } else {
+        lastFrameTime = performance.now();
+        if (rafId === null) {
+          rafId = requestAnimationFrame(animateVisuals);
+        }
+      }
+    });
 
     async function setWakeLock(active) {
       if (!('wakeLock' in navigator)) return;
@@ -2236,7 +3304,7 @@
         audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
         await audioCtx.resume();
         audioAnalyser = audioCtx.createAnalyser();
-        audioAnalyser.fftSize = 512;
+        audioAnalyser.fftSize = 1024;
         audioAnalyser.smoothingTimeConstant = 0.35;
         frequencyData = new Uint8Array(audioAnalyser.frequencyBinCount);
         timeDomainData = new Uint8Array(audioAnalyser.fftSize);
@@ -2452,7 +3520,10 @@
     applyVisualStateUI();
     initAvatarAssets();
     scheduleNextBlink();
-    requestAnimationFrame(animateVisuals);
+    if (!document.hidden) {
+      lastFrameTime = performance.now();
+      rafId = requestAnimationFrame(animateVisuals);
+    }
   </script>
 </body>
 </html>
