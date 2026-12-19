@@ -207,6 +207,34 @@
       animation: status-pulse 1.1s ease-in-out infinite;
     }
 
+    .status-bar {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .test-mode-badge {
+      min-height: 28px;
+      padding: 5px 10px;
+      display: inline-flex;
+      align-items: center;
+      border: 1px solid rgba(245, 185, 66, 0.32);
+      border-radius: 9999px;
+      background: rgba(245, 185, 66, 0.1);
+      color: #f6d38b;
+      font-size: 11.5px;
+      font-weight: 500;
+      letter-spacing: 0.01em;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+
+    .test-mode-badge[hidden] {
+      display: none;
+    }
+
     .stage-container {
       position: relative;
       min-height: 0;
@@ -868,7 +896,10 @@
         </button>
       </div>
     </div>
-    <p id="status" data-state="disconnected">Desconectado</p>
+    <div class="status-bar">
+      <p id="status" data-state="disconnected">Desconectado</p>
+      <span id="testModeBadge" class="test-mode-badge" hidden>Teste (sem memória)</span>
+    </div>
   </header>
 
   <main class="stage-container">
@@ -1136,7 +1167,7 @@
   </aside>
 
   <script>
-    const cacheVersion = '9';
+    const cacheVersion = '10';
     const DISPLAY_MODE_KEY = 'sofiaDisplayMode';
     const ORB_PALETTE_KEY = 'sofiaOrbPalette';
     const AVATAR_STYLE_KEY = 'sofiaAvatarStyle';
@@ -1159,6 +1190,7 @@
     }
 
     const isDebugMode = new URLSearchParams(window.location.search).get('debug') === '1';
+    const isTestMode = new URLSearchParams(window.location.search).get('test') === '1';
 
     let ws, audioCtx, audioAnalyser, frequencyData, timeDomainData, micStream, processor;
     let micCtx = null, micSource = null, micAnalyser = null, micFrequencyData = null;
@@ -1245,6 +1277,7 @@
     const orb2dFallbackCanvas = document.getElementById('orb2dFallbackCanvas');
     const stageCaption = document.getElementById('stageCaption');
     const statusText = document.getElementById('status');
+    const testModeBadge = document.getElementById('testModeBadge');
     const btnConnect = document.getElementById('btnConnect');
     const btnPtt = document.getElementById('btnPtt');
     const modeRadios = document.querySelectorAll('input[name="mode"]');
@@ -3326,8 +3359,12 @@
 
         const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
         const voiceParam = getSelectedVoice();
-        const wsUrl = voiceParam
-          ? `${protocol}//${location.host}/ws/audio?voice=${encodeURIComponent(voiceParam)}`
+        const wsParams = new URLSearchParams();
+        if (voiceParam) wsParams.set('voice', voiceParam);
+        if (isTestMode) wsParams.set('test', '1');
+        const wsQuery = wsParams.toString();
+        const wsUrl = wsQuery
+          ? `${protocol}//${location.host}/ws/audio?${wsQuery}`
           : `${protocol}//${location.host}/ws/audio`;
         ws = new WebSocket(wsUrl);
         ws.binaryType = 'arraybuffer';
@@ -3570,6 +3607,7 @@
     setActiveVoiceFromUrlOrStorage();
     applyHybridStaticCalibration();
     initDebugMode();
+    if (testModeBadge) testModeBadge.hidden = !isTestMode;
     applyDisplayMode();
     applyVisualStateUI();
     initAvatarAssets();

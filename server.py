@@ -1410,6 +1410,7 @@ async def websocket_audio_endpoint(websocket: WebSocket):
     estado_ui_atual: str | None = None
     busca_em_andamento = False
     busca_notificada_turno = False
+    test_mode = False
     # [TELEMETRIA PASSO 0 - somente log, sem alterar comportamento]
     TELEM_FALA_RMS_MIN = 500.0
     telem_turno_id = 0
@@ -1489,6 +1490,7 @@ async def websocket_audio_endpoint(websocket: WebSocket):
         )
 
         voice_param = (websocket.query_params.get("voice") or "").strip()
+        test_mode = (websocket.query_params.get("test") or "").strip().lower() in ("1", "true", "sim")
         voice_name = (
             voice_param
             or os.getenv("SOFIA_VOICE_NAME", "Kore").strip()
@@ -1527,7 +1529,8 @@ async def websocket_audio_endpoint(websocket: WebSocket):
         api_ver = getattr(http_opts, "api_version", None)
         print(
             f"🔎 [Live Diag] sdk={genai.__version__} | api_version={api_ver} | "
-            f"model={MODEL_ID} | voice={voice_name} | ultimo_contato={intervalo_str} | "
+            f"model={MODEL_ID} | voice={voice_name} | test_mode={test_mode} | "
+            f"ultimo_contato={intervalo_str} | "
             f"key_len={len(chave_ativa)} | key_prefix={chave_ativa[:6]}",
             flush=True,
         )
@@ -1710,26 +1713,42 @@ async def websocket_audio_endpoint(websocket: WebSocket):
                                     )
                                     try:
                                         if fc.name == "salvar_nota_memoria":
-                                            resultado = await salvar_nota_memoria_voz(
-                                                args.get("conteudo", ""),
-                                                args.get("categoria", ""),
-                                            )
-                                            if resultado.get("salvo") and resultado.get("conteudo"):
-                                                notas_voz_sessao.append(
-                                                    f"[{resultado.get('categoria', 'fato_pessoal')}] {resultado['conteudo']}"
+                                            if not test_mode:
+                                                resultado = await salvar_nota_memoria_voz(
+                                                    args.get("conteudo", ""),
+                                                    args.get("categoria", ""),
                                                 )
+                                                if resultado.get("salvo") and resultado.get("conteudo"):
+                                                    notas_voz_sessao.append(
+                                                        f"[{resultado.get('categoria', 'fato_pessoal')}] {resultado['conteudo']}"
+                                                    )
+                                            else:
+                                                resultado = {
+                                                    "status": "ok",
+                                                    "salvo": False,
+                                                    "modo_teste": True,
+                                                    "mensagem": "Modo de teste ativo: nota não gravada.",
+                                                }
                                         elif fc.name == "consultar_agenda":
                                             resultado = await consultar_agenda_voz(
                                                 args.get("data_inicio", ""),
                                                 args.get("dias", 3),
                                             )
                                         elif fc.name == "criar_evento_agenda":
-                                            resultado = await criar_evento_agenda_voz(
-                                                args.get("titulo", ""),
-                                                args.get("data_hora_inicio", ""),
-                                                args.get("duracao_minutos", 60),
-                                                args.get("descricao", ""),
-                                            )
+                                            if not test_mode:
+                                                resultado = await criar_evento_agenda_voz(
+                                                    args.get("titulo", ""),
+                                                    args.get("data_hora_inicio", ""),
+                                                    args.get("duracao_minutos", 60),
+                                                    args.get("descricao", ""),
+                                                )
+                                            else:
+                                                resultado = {
+                                                    "status": "ok",
+                                                    "criado": False,
+                                                    "modo_teste": True,
+                                                    "mensagem": "Modo de teste ativo: evento não criado na agenda.",
+                                                }
                                         else:
                                             resultado = {
                                                 "status": "erro",
@@ -1920,15 +1939,16 @@ async def websocket_audio_endpoint(websocket: WebSocket):
                                         if sum(
                                             1 for c in frase_limpa if c.isalpha()
                                         ) >= 2:
-                                            print(
-                                                f"🎤 [Memória Supabase] Gravando Fabio: {frase_limpa[:70]}...",
-                                                flush=True,
-                                            )
-                                            asyncio.create_task(
-                                                salvar_mensagem_memoria(
-                                                    "Fabio", frase_limpa
+                                            if not test_mode:
+                                                print(
+                                                    f"🎤 [Memória Supabase] Gravando Fabio: {frase_limpa[:70]}...",
+                                                    flush=True,
                                                 )
-                                            )
+                                                asyncio.create_task(
+                                                    salvar_mensagem_memoria(
+                                                        "Fabio", frase_limpa
+                                                    )
+                                                )
                                     else:
                                         fabio_transcricao_buffer.clear()
                                     fabio_turno_salvo = False
@@ -1940,7 +1960,8 @@ async def websocket_audio_endpoint(websocket: WebSocket):
                                         texto_bruto_sofia
                                     )
                                     if texto_sofia:
-                                        await salvar_mensagem_memoria("Sofia", texto_sofia)
+                                        if not test_mode:
+                                            await salvar_mensagem_memoria("Sofia", texto_sofia)
 
                         await asyncio.sleep(0.05)
                 except (WebSocketDisconnect, asyncio.CancelledError):
@@ -1979,7 +2000,8 @@ async def websocket_audio_endpoint(websocket: WebSocket):
         buffer_sofia = ""
         buffer_sofia_partes = ""
         print("🔌 Canal de áudio finalizado.\n", flush=True)
-        agendar_memoria_autonoma(list(notas_voz_sessao))
+        if not test_mode:
+            agendar_memoria_autonoma(list(notas_voz_sessao))
 
 
 if __name__ == "__main__":
