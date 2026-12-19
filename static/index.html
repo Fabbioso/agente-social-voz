@@ -1136,7 +1136,7 @@
   </aside>
 
   <script>
-    const cacheVersion = '8';
+    const cacheVersion = '9';
     const DISPLAY_MODE_KEY = 'sofiaDisplayMode';
     const ORB_PALETTE_KEY = 'sofiaOrbPalette';
     const AVATAR_STYLE_KEY = 'sofiaAvatarStyle';
@@ -1169,6 +1169,20 @@
     let nextPlayTime = 0;
     let activeSources = [];
     let wakeLock = null;
+    // [TELEMETRIA PASSO 0 - somente log, sem alterar comportamento]
+    let telemLastPingSentMs = 0;
+    let telemLastRttMs = null;
+    let telemTurnoAudioIdx = 0;
+
+    function enviarTelemetria(payload) {
+      const texto = JSON.stringify({ type: 'telem', ...payload });
+      console.info('[Sofia Telem]', texto);
+      try {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(texto);
+        }
+      } catch (e) {}
+    }
 
     let displayMode = localStorage.getItem(DISPLAY_MODE_KEY) === 'avatar' ? 'avatar' : 'orb3d';
     const savedPalette = localStorage.getItem(ORB_PALETTE_KEY);
@@ -3321,9 +3335,17 @@
 
         ws.onopen = async () => {
           inicioConexao = Date.now();
+          // [TELEMETRIA PASSO 0 - somente log, sem alterar comportamento]
+          telemLastPingSentMs = 0;
+          telemLastRttMs = null;
+          telemTurnoAudioIdx = 0;
           if (keepaliveInterval) clearInterval(keepaliveInterval);
           keepaliveInterval = setInterval(() => {
-            if (ws && ws.readyState === WebSocket.OPEN) ws.send('PING');
+            if (ws && ws.readyState === WebSocket.OPEN) {
+              // [TELEMETRIA PASSO 0 - somente log, sem alterar comportamento]
+              telemLastPingSentMs = performance.now();
+              ws.send('PING');
+            }
           }, 20000);
 
           try {
@@ -3345,10 +3367,33 @@
 
         ws.onmessage = async (event) => {
           if (typeof event.data === 'string') {
-            if (event.data === 'PONG') return;
+            if (event.data === 'PONG') {
+              // [TELEMETRIA PASSO 0 - somente log, sem alterar comportamento]
+              if (telemLastPingSentMs > 0) {
+                telemLastRttMs = Math.round(performance.now() - telemLastPingSentMs);
+                telemLastPingSentMs = 0;
+                enviarTelemetria({ evt: 'ping_rtt', rtt_ms: telemLastRttMs });
+              }
+              return;
+            }
             if (event.data === 'INTERRUPT') {
+              // [TELEMETRIA PASSO 0 - somente log, sem alterar comportamento]
+              const tRecv = performance.now();
+              const filaCanceladaMs = (audioCtx && nextPlayTime > audioCtx.currentTime)
+                ? Math.round((nextPlayTime - audioCtx.currentTime) * 1000)
+                : 0;
+              const sourcesAtivas = Array.isArray(activeSources) ? activeSources.length : 0;
               isAiPlaying = false;
               abortAudioQueue();
+              // [TELEMETRIA PASSO 0 - somente log, sem alterar comportamento]
+              enviarTelemetria({
+                evt: 'interrupt_cut',
+                mode: getSelectedMode(),
+                sources: sourcesAtivas,
+                fila_cancelada_ms: filaCanceladaMs,
+                stop_ms: +(performance.now() - tRecv).toFixed(2),
+                rtt_ms: telemLastRttMs,
+              });
               return;
             }
             handleServerJsonMessage(event.data);
@@ -3365,6 +3410,15 @@
             nextPlayTime = audioCtx.currentTime + 0.08;
             serverState = 'speaking';
             applyVisualStateUI();
+            // [TELEMETRIA PASSO 0 - somente log, sem alterar comportamento]
+            telemTurnoAudioIdx += 1;
+            enviarTelemetria({
+              evt: '1o_audio_agendado',
+              turno_cli: telemTurnoAudioIdx,
+              mode: getSelectedMode(),
+              prebuffer_ms: 80,
+              rtt_ms: telemLastRttMs,
+            });
           }
 
           const arrayBuffer = event.data;

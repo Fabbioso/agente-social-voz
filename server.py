@@ -1410,6 +1410,14 @@ async def websocket_audio_endpoint(websocket: WebSocket):
     estado_ui_atual: str | None = None
     busca_em_andamento = False
     busca_notificada_turno = False
+    # [TELEMETRIA PASSO 0 - somente log, sem alterar comportamento]
+    TELEM_FALA_RMS_MIN = 500.0
+    telem_turno_id = 0
+    telem_ultimo_fala_ts: float | None = None
+    telem_aguardando_1o_audio = True
+    telem_bargein_1o_quadro_ts: float | None = None
+    telem_bargein_confirmado_ts: float | None = None
+    telem_pausas_logadas_turno = 0
 
     async def enviar_evento_ui(payload: dict):
         try:
@@ -1548,6 +1556,10 @@ async def websocket_audio_endpoint(websocket: WebSocket):
             async def client_to_gemini():
                 """Lê o áudio PCM 16kHz do microfone do celular e envia ao Gemini."""
                 nonlocal sofia_falando, inicio_fala_sofia, interrupcao_confirmada
+                # [TELEMETRIA PASSO 0 - somente log, sem alterar comportamento]
+                nonlocal telem_ultimo_fala_ts, telem_aguardando_1o_audio
+                nonlocal telem_bargein_1o_quadro_ts, telem_bargein_confirmado_ts
+                nonlocal telem_pausas_logadas_turno
                 try:
                     pacotes_recebidos = 0
                     inicio_processado = None
@@ -1558,8 +1570,13 @@ async def websocket_audio_endpoint(websocket: WebSocket):
                         msg = await websocket.receive()
                         if msg.get("type") == "websocket.disconnect":
                             break
-                        if msg.get("text") == "PING":
+                        texto_ws = msg.get("text")
+                        if texto_ws == "PING":
                             await websocket.send_text("PONG")
+                            continue
+                        # [TELEMETRIA PASSO 0 - somente log, sem alterar comportamento]
+                        if texto_ws and len(texto_ws) <= 400 and texto_ws.startswith('{"type":"telem"'):
+                            print(f"📊 [Telem CLI] {texto_ws}", flush=True)
                             continue
                         dados_audio = msg.get("bytes")
                         if not dados_audio:
@@ -1569,6 +1586,8 @@ async def websocket_audio_endpoint(websocket: WebSocket):
                         pacotes_recebidos += 1
                         if pacotes_recebidos % 50 == 0:
                             print(f"🎤 Recebidos {len(dados_audio)} bytes de áudio do celular", flush=True)
+                        # [TELEMETRIA PASSO 0 - somente log, sem alterar comportamento]
+                        agora_in = time.monotonic()
                         rms = calcular_rms(dados_audio)
                         if sofia_falando:
                             inicio_atual = inicio_fala_sofia
@@ -1577,13 +1596,19 @@ async def websocket_audio_endpoint(websocket: WebSocket):
                                 quadros_acima_limiar = 0
                                 quadros_audio_pendentes.clear()
                                 interrupcao_confirmada = False
+                                # [TELEMETRIA PASSO 0 - somente log, sem alterar comportamento]
+                                telem_bargein_1o_quadro_ts = None
+                                telem_bargein_confirmado_ts = None
 
                             if (
                                 inicio_atual is None
-                                or time.monotonic() - inicio_atual < 1.5
+                                or agora_in - inicio_atual < 1.5
                             ):
                                 quadros_acima_limiar = 0
                                 quadros_audio_pendentes.clear()
+                                # [TELEMETRIA PASSO 0 - somente log, sem alterar comportamento]
+                                telem_bargein_1o_quadro_ts = None
+                                telem_bargein_confirmado_ts = None
                                 continue
 
                             if interrupcao_confirmada:
@@ -1593,18 +1618,55 @@ async def websocket_audio_endpoint(websocket: WebSocket):
                             elif rms >= 2520.0:
                                 quadros_audio_pendentes.append(dados_audio)
                                 quadros_acima_limiar += 1
+                                # [TELEMETRIA PASSO 0 - somente log, sem alterar comportamento]
+                                if quadros_acima_limiar == 1:
+                                    telem_bargein_1o_quadro_ts = agora_in
+                                    print(
+                                        f"📊 [Telem SRV] evt=bargein_1o_quadro turno={telem_turno_id} "
+                                        f"rms={rms:.0f} fala_ms={int((agora_in - inicio_atual) * 1000)}",
+                                        flush=True,
+                                    )
                                 if quadros_acima_limiar < 3:
                                     continue
                                 interrupcao_confirmada = True
+                                # [TELEMETRIA PASSO 0 - somente log, sem alterar comportamento]
+                                telem_bargein_confirmado_ts = agora_in
+                                dur_3q_ms = (
+                                    int((agora_in - telem_bargein_1o_quadro_ts) * 1000)
+                                    if telem_bargein_1o_quadro_ts is not None
+                                    else -1
+                                )
+                                print(
+                                    f"📊 [Telem SRV] evt=bargein_confirmado turno={telem_turno_id} "
+                                    f"rms={rms:.0f} dur_3q_ms={dur_3q_ms} "
+                                    f"fala_ms={int((agora_in - inicio_atual) * 1000)}",
+                                    flush=True,
+                                )
                                 quadros = quadros_audio_pendentes
                                 quadros_audio_pendentes = []
                             else:
                                 quadros_acima_limiar = 0
                                 quadros_audio_pendentes.clear()
+                                # [TELEMETRIA PASSO 0 - somente log, sem alterar comportamento]
+                                telem_bargein_1o_quadro_ts = None
                                 continue
                         else:
                             quadros_acima_limiar = 0
                             quadros_audio_pendentes.clear()
+                            # [TELEMETRIA PASSO 0 - somente log, sem alterar comportamento]
+                            if rms >= TELEM_FALA_RMS_MIN:
+                                if telem_ultimo_fala_ts is not None:
+                                    gap_ms = int((agora_in - telem_ultimo_fala_ts) * 1000)
+                                    if gap_ms >= 1500:
+                                        telem_pausas_logadas_turno += 1
+                                        print(
+                                            f"📊 [Telem SRV] evt=retomada_pos_pausa turno={telem_turno_id} "
+                                            f"gap_ms={gap_ms} rms={rms:.0f} "
+                                            f"pausas_turno={telem_pausas_logadas_turno}",
+                                            flush=True,
+                                        )
+                                telem_ultimo_fala_ts = agora_in
+                                telem_aguardando_1o_audio = True
                             quadros = [dados_audio]
 
                         for quadro in quadros:
@@ -1629,6 +1691,10 @@ async def websocket_audio_endpoint(websocket: WebSocket):
                 nonlocal buffer_sofia, buffer_sofia_partes
                 nonlocal fabio_turno_salvo, fabio_transcricao_buffer
                 nonlocal estado_ui_atual, busca_em_andamento, busca_notificada_turno
+                # [TELEMETRIA PASSO 0 - somente log, sem alterar comportamento]
+                nonlocal telem_turno_id, telem_ultimo_fala_ts, telem_aguardando_1o_audio
+                nonlocal telem_bargein_1o_quadro_ts, telem_bargein_confirmado_ts
+                nonlocal telem_pausas_logadas_turno
                 try:
                     while True:
                         async for response in session.receive():
@@ -1727,12 +1793,45 @@ async def websocket_audio_endpoint(websocket: WebSocket):
 
                                 if server_content.interrupted:
                                     agora = time.monotonic()
+                                    # [TELEMETRIA PASSO 0 - somente log, sem alterar comportamento]
+                                    fala_ms = (
+                                        int((agora - inicio_fala_sofia) * 1000)
+                                        if inicio_fala_sofia is not None
+                                        else -1
+                                    )
+                                    cooldown_ms = (
+                                        int((agora - ultima_interrupcao) * 1000)
+                                        if ultima_interrupcao > 0.0
+                                        else -1
+                                    )
                                     if (
                                         interrupcao_confirmada
                                         and inicio_fala_sofia is not None
                                         and agora - inicio_fala_sofia >= 0.6
                                         and agora - ultima_interrupcao > 0.8
                                     ):
+                                        # [TELEMETRIA PASSO 0 - somente log, sem alterar comportamento]
+                                        bargein_total_ms = (
+                                            int((agora - telem_bargein_1o_quadro_ts) * 1000)
+                                            if telem_bargein_1o_quadro_ts is not None
+                                            else -1
+                                        )
+                                        pos_confirm_ms = (
+                                            int((agora - telem_bargein_confirmado_ts) * 1000)
+                                            if telem_bargein_confirmado_ts is not None
+                                            else -1
+                                        )
+                                        print(
+                                            f"📊 [Telem SRV] evt=interrupt_enviado turno={telem_turno_id} "
+                                            f"bargein_total_ms={bargein_total_ms} pos_confirm_ms={pos_confirm_ms} "
+                                            f"fala_ms={fala_ms} cooldown_ms={cooldown_ms}",
+                                            flush=True,
+                                        )
+                                        telem_bargein_1o_quadro_ts = None
+                                        telem_bargein_confirmado_ts = None
+                                        telem_aguardando_1o_audio = True
+                                        telem_turno_id += 1
+                                        telem_ultimo_fala_ts = None
                                         sofia_falando = False
                                         ultima_interrupcao = agora
                                         inicio_fala_sofia = None
@@ -1746,12 +1845,39 @@ async def websocket_audio_endpoint(websocket: WebSocket):
                                             busca_em_andamento = False
                                         busca_notificada_turno = False
                                         await enviar_estado_ui("listening", forcar=True)
+                                    else:
+                                        # [TELEMETRIA PASSO 0 - somente log, sem alterar comportamento]
+                                        print(
+                                            f"📊 [Telem SRV] evt=interrupted_ignorado turno={telem_turno_id} "
+                                            f"confirmada={interrupcao_confirmada} "
+                                            f"fala_ms={fala_ms} cooldown_ms={cooldown_ms}",
+                                            flush=True,
+                                        )
 
                                 if model_turn is not None:
                                     for part in model_turn.parts:
                                         if part.inline_data and part.inline_data.data:
+                                            # [TELEMETRIA PASSO 0 - somente log, sem alterar comportamento]
+                                            agora_audio = time.monotonic()
+                                            if telem_aguardando_1o_audio:
+                                                telem_aguardando_1o_audio = False
+                                                ttfa_ms = (
+                                                    int((agora_audio - telem_ultimo_fala_ts) * 1000)
+                                                    if telem_ultimo_fala_ts is not None
+                                                    else -1
+                                                )
+                                                print(
+                                                    f"📊 [Telem SRV] evt=1o_audio_enviado turno={telem_turno_id} "
+                                                    f"ttfa_desde_ult_fala_ms={ttfa_ms} "
+                                                    f"pausas_ge_1500ms={telem_pausas_logadas_turno} "
+                                                    f"bytes={len(part.inline_data.data)} "
+                                                    f"sofia_falando_prev={sofia_falando}",
+                                                    flush=True,
+                                                )
+                                                telem_ultimo_fala_ts = None
+                                                telem_pausas_logadas_turno = 0
                                             if not sofia_falando:
-                                                inicio_fala_sofia = time.monotonic()
+                                                inicio_fala_sofia = agora_audio
                                                 interrupcao_confirmada = False
                                             sofia_falando = True
                                             if busca_em_andamento:
@@ -1766,6 +1892,12 @@ async def websocket_audio_endpoint(websocket: WebSocket):
                                     sofia_falando = False
                                     inicio_fala_sofia = None
                                     interrupcao_confirmada = False
+                                    # [TELEMETRIA PASSO 0 - somente log, sem alterar comportamento]
+                                    telem_bargein_1o_quadro_ts = None
+                                    telem_bargein_confirmado_ts = None
+                                    telem_aguardando_1o_audio = True
+                                    telem_ultimo_fala_ts = None
+                                    telem_turno_id += 1
                                     if busca_em_andamento:
                                         await enviar_evento_ui(
                                             {"type": "tool", "name": "google_search", "status": "done"}
