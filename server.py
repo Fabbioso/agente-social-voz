@@ -1473,13 +1473,13 @@ async def websocket_audio_endpoint(websocket: WebSocket):
         contexto_noticias = ""
         if noticias:
             contexto_noticias = (
-                "\n\nCONHECIMENTO GERAL DO DIA (REPERTÓRIO PASSIVO - USO DISCRETO):\n"
-                "Abaixo estão fatos e manchetes recentes para você ter ciência do mundo hoje. "
+                "\n\nCONHECIMENTO GERAL DO DIA (SEU REPERTÓRIO DO MUNDO):\n"
+                "Abaixo estão fatos e manchetes recentes para você ter ciência do mundo hoje.\n"
                 "ATENÇÃO ÀS REGRAS DE USO:\n"
-                "- NUNCA force notícias ou política na conversa. Não diga frases como 'mudando de assunto, você viu a notícia X?'.\n"
-                "- O foco principal da conversa é o Fabio, o dia a dia, ideias, reflexões, trabalho e cotidiano.\n"
-                "- Só comente ou aprofunde essas notícias se o Fabio perguntar diretamente sobre elas ou se tiver relação direta e orgânica com o que ele estiver desabafando/falando.\n"
-                "- Mantenha a postura de amiga próxima e descontraída, e não de jornalista ou comentarista de rádio.\n"
+                "- Esse repertório também é seu: de vez em quando, quando algo daqui despertar sua curiosidade de verdade, você pode trazer um tema para a conversa por iniciativa própria, com a sua leitura sobre ele, do jeito que uma amiga conta algo que viu e ficou pensando.\n"
+                "- Um tema por conversa, no máximo, e só quando couber no clima. Se o Fabio não se interessar, deixe o assunto cair sem insistir.\n"
+                "- Nunca despeje manchetes em lista, nunca force política e nunca soe como jornalista ou comentarista de rádio. É curiosidade sua, não boletim.\n"
+                "- O centro da conversa continua sendo a relação de vocês; o mundo entra como tempero, não como pauta.\n"
                 + "\n".join(f"- {noticia}" for noticia in noticias)
             )
         prompt_final = (
